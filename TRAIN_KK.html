@@ -2637,11 +2637,11 @@ void main(){
  if(stainless){
  vec3 steel=vec3(.792,.812,.838);
  vec3 red=vec3(.835,.091,.178);
- bool lower=y>1.45&&y<1.89,upper=y>3.426&&y<3.606;
+ bool lower=y>1.45&&y<1.89,upper=y>3.426;
  paint=(lower||upper||abs(y-2.046)<.043)?red:steel;
 
  if(driving&&along> -7.79&&along< -7.61+.41*(y-2.2)&&y>2.146&&y<3.38)paint=red;
- if(door&&(u>.591||u<.026))paint=steel*.82;
+ if(door&&!upper&&(u>.591||u<.026))paint=steel*.82;
  if(cab&&dx>.196&&dx<.315&&y>1.307&&y<3.423)paint=steel*.78;
  if(driving&&abs(along+7.14)<.51&&abs(y-2.967)<.127)
  paint=texture2D(signs,vec2((863.5-(along+7.14)*184.)/1024.,(2592.+(2.967-y)*231.)/4096.)).rgb;

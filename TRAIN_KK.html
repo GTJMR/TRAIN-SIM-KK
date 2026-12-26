@@ -87,7 +87,7 @@ main.wide #cabHead button:is(:focus-visible,:hover){border-color:#8bddff;backgro
 main.wide header button{height:100%;width:100%;background:#101826;border:1px solid #526381;border-radius:.2em;font-size:1.15em;color:#e9f2ff;padding:0}
 main.wide header #layout{color:#8bddff}
 main.wide header #pause{color:#ffe96d}
-.wide #infoBand{position:absolute;inset:0 0 82% 0;display:grid;grid-template-columns:9em 21em 10em 19.5em;align-items:center;line-height:1.12;background:#020304}
+.wide #infoBand{position:absolute;inset:0 0 82% 0;display:grid;grid-template-columns:9em 22em 9em 19.5em;grid-template-rows:minmax(0,1fr);align-items:center;line-height:1.12;background:#020304;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .wide #meterBars{display:flex;align-items:flex-end;flex-direction:column;gap:.23em;padding-right:.48em;align-self:center}
 #meterBars i{display:block;background:#21313e;height:.42em;box-shadow:inset 0 .08em #fff3}
 .wide #meterBars{padding-right:1.14em}
@@ -100,15 +100,20 @@ main.wide header #pause{color:#ffe96d}
 .wide #meterBars i[data-guide="urgent"]::after{animation:brakePulse .6s ease-in-out infinite alternate}
 @keyframes brakePulse{to{opacity:.48}}
 @media(prefers-reduced-motion:reduce){.wide #meterBars i[data-guide="urgent"]::after{animation:none}}
- .wide .trainSchedule{height:6.42em;display:grid;grid-template-rows:2em 1fr;border-left:1px solid #3f4a55;padding-inline:1.18em;white-space:nowrap}
-.wide .trainTitle{font-size:1.18em;display:flex;align-items:center;justify-content:space-between;color:#76baff;font-weight:bold}
-.wide .times{display:grid;grid-template-columns:auto auto;align-items:center;justify-content:space-between;color:#ff995d;font-weight:bold}
-.wide .times span{font-size:1.11em;letter-spacing:.025em}
-.wide .times output{font:bold 1.9em/1 'Courier New',monospace}
+ .wide #infoBand>*{min-width:0;min-height:0}
+.wide .trainSchedule{height:6.62em;display:grid;grid-template-rows:2.92em 3.7em;grid-template-columns:minmax(0,1fr);border-left:1px solid #3f4a55;padding-inline:.82em;white-space:nowrap;overflow:hidden}
+.wide .trainTitle{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:1.46em 1.46em;align-items:center;color:#76baff;font-weight:bold}
+.wide #wideService,.wide #wideCars{font-size:1.16em;line-height:1.12}
+.wide #wideCars{grid-area:1/2;justify-self:end}
+.wide #wideModel{grid-area:2/1/3/3;min-width:0;font-size:1.12em;color:#e1efff;line-height:1.15;overflow:hidden;text-overflow:ellipsis}
+.wide #wideModel[data-long=yes]{font-size:1em;letter-spacing:0}
+.wide .times{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:repeat(2,minmax(0,1fr));align-items:center;column-gap:.4em;color:#ff995d;font-weight:bold}
+.wide .times span{font-size:1.14em;line-height:1.15}
+.wide .times output{font:bold 1.68em/1 'Courier New',monospace;justify-self:end;font-variant-numeric:tabular-nums}
 .wide #clockNow,.wide #secondsLeft{color:#fff06a}
 .wide .timeBox{align-self:center;margin:0 .16em;border:1px solid #3f4a55;text-align:center;font-weight:bold;border-radius:.17em;overflow:hidden}
 .wide .timeBox span{display:block;font-size:1.18em;color:#76baff;background:#101826;line-height:1.55;letter-spacing:.09em}
-.wide #secondsLeft{display:block;font:bold 2.53em/1.19 'Courier New',monospace}
+.wide #secondsLeft{display:block;font:bold 2.28em/1.3 'Courier New',monospace;white-space:nowrap;letter-spacing:-.025em}
 .wide .destination{display:grid;grid-template-columns:5.1em 1fr 2.6em 1fr;align-items:center;justify-items:center;gap:.21em;padding-inline:.32em .7em}
 .wide .destination svg{width:4.8em;height:6.3em}
 .wide .destination output{display:grid;place-items:center;height:4.2em;width:1.98em;writing-mode:vertical-rl;font-size:1.5em;font-weight:bold;line-height:1;color:#fff57b;white-space:nowrap;border:1px solid #3f4a55;border-radius:.13em;background:#090e15}
@@ -1430,10 +1435,10 @@ function levelForce(u,notch){
  const boost=[0,0,0,.15,.4,.68][notch]*fraction*fraction*(3-2*fraction)
  return (effort*(1+boost)-drag)/3.6
 }
-let automatic=false,notchAge=0
+let automatic=false,notchAge=0,pilotLaunch=false
 const autoBtn=document.getElementById('autoDrive')
 function autoMode(on,keepPower=false){
- cancelHold();automatic=on;notchAge=0
+ cancelHold();automatic=on;notchAge=0;pilotLaunch=false
  autoBtn.textContent=on?'自動 ON':'自動 OFF'
  autoBtn.setAttribute('aria-pressed',String(on))
  cabToggleBtn.textContent=on?'自動 ON':'メニュー'
@@ -1472,42 +1477,171 @@ function pilotNotch(){
  if(coast||n<=0&&k>cap-Math.min(service===0&&cap===100?5:10,cap*.16))return 0
  return d<10?1:5
 }
-// Hold the first notch longer when starting, then sweep through the handle.
+// Start in P1, then go straight to P5. Keep stepped reapplication while moving.
 const launchDwell=[0,.85,.40,.33,.29]
 const rollingDwell=[0,.32,.27,.24,.22]
 function drivePilot(dt){
  const target=pilotNotch()
  if(target<=0||target<n){
-  notchAge=0
+  pilotLaunch=false;notchAge=0
   if(n!==target)set(target)
   return
  }
  if(n<=0){
+  pilotLaunch=v===0
+  if(pilotLaunch&&n<0){set(0);notchAge=0;return}
   set(1)
   notchAge=0
  }
  if(n<1)return
- const dwell=v<2.78?launchDwell:rollingDwell
+ const dwell=pilotLaunch||v<2.78?launchDwell:rollingDwell
  if(n<target&&notchAge>=dwell[n]-1e-8){
-  set(n+1)
-  notchAge=0
+  set(pilotLaunch&&n===1?target:n+1)
+  pilotLaunch=false;notchAge=0
  }
  notchAge+=dt
 }
 
-// P5-equivalent seconds as a function of vehicle speed (m/s).
-const curve=[0]
-for(let i=1;i<=9000;i++){
- const u=curve[i-1]
- curve.push(u+.01*acceleration(u,5))
+// 新1000形2次車: speed-domain inverter and running gear.
+// The three starts differ in acceleration. Map the first (27.85–29.70 s)
+// to level P5; keep switching tied to speed, including when reapplying power.
+const s2Carrier=[
+ // km/h, Hz, radiation at the cab, first lower sideband
+ [0,312,.053,.008],[.39,350,.158,.006],[1.73,393,.166,.008],
+ [2.35,445,.096,.008],[2.93,466,.056,.009],[3.83,524,.054,.014],
+ [4.76,589,.049,.035],[5.27,624,.084,.025],[5.86,701,.081,.062]
+]
+function s2Mode(hz,center,width){
+ const z=(hz-center)/width
+ return 1/(1+z*z)
 }
-function stage(speed){
- let l=0,h=curve.length-1
- while(h-l>1){const i=(l+h)>>1;if(curve[i]<=speed)l=i;else h=i}
- return (l+(speed-curve[l])/(curve[h]-curve[l]))*.01
+function s2Start(k){
+ // Three interleaved pairs let the outgoing carrier ring out at its own
+ // frequency, even when a frame straddles a step.
+ const tones=[]
+ for(let lane=0;lane<3;lane++){
+  let i=lane
+  while(i+3<s2Carrier.length&&k>=s2Carrier[i+3][0]-.22)i+=3
+  const [start,hz,level,side]=s2Carrier[i],end=s2Carrier[i+1]?.[0]??6.49
+  const local=k-start
+  const gate=ramp(-.045,.091,local)*(1-ramp(end-.045,end+.088,k))
+  const build=.72+.28*ramp(0,Math.min(.31,(end-start)*.64),local)
+  tones.push([hz,level*gate*build],[hz*.5,side*gate])
+ }
+ return tones
 }
-// Reference tone transitions, mapped to P5-equivalent time for the launch.
-const notes=[[0,311,.164],[.17,350,.23],[.39,392,.275],[.57,446,.184],[.85,466,.098],[.94,524,.094],[1.15,589,.154],[1.43,623,.117],[1.69,700,.113],[2.09,800,0]]
+function s2Power(u){
+ const k=u*3.6,mesh=Math.max(12,9.28*k),f=Math.max(14,7.94*k-20)
+ const start=s2Start(k)
+ // PWM → short synchronous bands → long resonance around 350–450 Hz.
+ const fixed=ramp(6.29,6.54,k)*(1-ramp(20.55,20.95,k))
+ const a=ramp(141,145,f),b=ramp(157,161,f),c=ramp(181,185,f)
+ const d=ramp(241,251,f),e=ramp(330,341,f)
+ const band1=a-b,band2=b-c,band3=c-d,band4=d-e
+ const high=ramp(515,640,f),side=3.45*k
+ const warm=ramp(8,15,k),drive=ramp(2,12,k)
+ const peak=.112*s2Mode(f,355,15)+.126*s2Mode(f,395,24)+.043*s2Mode(f,443,20)
+ const core=(.031+.023*e)*(1-.56*high)*c+peak*e+.042*band4
+ const twice=.082*band2+(.041+.127*s2Mode(2*f,433,50))*band3+.065*band4
+ const triple=.111*band1+.035*band2+.063*band3+.032*band4
+ return start.concat([
+  [400,.071*fixed],[800,(.021+.021*warm)*fixed],
+  [400-Math.min(110,side),(.016+.038*s2Mode(side,44,12))*fixed],
+  [400+side,(.014+.027*warm)*fixed],[800+side*.29,.011*fixed*warm],
+  [mesh,.039*drive*(1-ramp(23,34,k))+.026*band4+.014*high],
+  [f,core],[2*f,twice],[3*f,triple],[4*f,.043*band3],
+  [5*f,.073*band2],[6*f,.066*band1],
+  [f*2.097,.036*band4*ramp(292,310,f)],[f*1.0039,.20*core],
+  [f*2.006,.23*twice],[f*.814,.040*high],[f*.334,.028*e]
+ ])
+}
+function s2Brake(u,load){
+ const k=u*3.6,f=Math.max(10,7.94*k-6)
+ // Observed in the approaches to Heiwajima and Kamata. Successive
+ // pulse changes lift the falling whine back toward 900 Hz.
+ const s6=ramp(131,136,f),s5=ramp(150,154,f),s4=ramp(178,184,f)
+ const s3=ramp(237,244,f),s2=ramp(302,312,f),s1=ramp(333,341,f)
+ const lo=1-s6,six=s6-s5,five=s5-s4,four=s4-s3,three=s3-s2,two=s2-s1
+ const upper=ramp(485,635,f),cut=ramp(2.4,5.8,k)
+ const core=(.035+.184*s2Mode(f,360,18)+.112*s2Mode(f,400,26)-.013*upper)*s1+.029*(two+three+four)
+ const side=Math.min(67,Math.max(0,k-2)*3.67)
+ const even=.055*four+.032*three+.04*two+.018*s1*(1-upper)
+ const tones=[
+  [400,lo*.053],[800,lo*(.031+.029*ramp(6,16,k))],
+  [400-side,lo*.028],[400+side,lo*.014],[800+side*.21,lo*.019],
+  [f,core],[f*1.005,.16*core],[2*f,even],[3*f,.043*six+.053*three+.014*s1],
+  [4*f,.075*four],[5*f,.071*five],[6*f,.066*six],
+  [2.5*f,.040*five],[1.19*f,.038*(four+three+two)+.034*upper],
+  [f*.50,.024*s1],[f*2.08,.022*two],[f*1.176,.014*upper],
+  [f*.335,.029*s1],[f*1.5,.018*four]
+ ]
+ return {level:cut*(.32+.58*Math.sqrt(load)),tones}
+}
+function s2Coast(u){
+ const k=3.6*u,w=Math.max(7,k*1.54),ring=ramp(3,30,k),fast=ramp(42,100,k)
+ // The traction carrier drops out at N. Leave axle orders and the gearbox.
+ return [[w,.048*ring],[w*1.015,.017*ring],[w*2,.036*ring],
+  [w*3,.024*ring],[w*6.03,.022*ring],[w*6.056,.008*ring],
+  [w*1.45,.023*fast],[w*4.5,.008*fast]]
+}
+
+// Colour just the second-batch cab. Keep the common oscillator pools so
+// switching trains doesn't allocate a second full set of continuously running nodes.
+let s2Cab=null,s2Enabled=false
+function s2Timbre(ctx){
+ const profile=partials=>ctx.createPeriodicWave(new Float32Array(partials.length),Float32Array.from(partials))
+ const carrier=profile([0,1,.088,.042,.017,.029,0,.013,.012,0,.008])
+ const motor=profile([0,1,.041,.027,.018,.012,.009])
+ const wheel=profile([0,1,.21,.085,.056,.027])
+ // Narrow mechanical resonances, excited by a dense periodic series.
+ // The partials occupy 50–235 Hz only; cab airflow has its own switch.
+ const body=ctx.createGain()
+ body.gain.value=0;body.connect(ctx.destination)
+ const modes=[[94,12,1.03],[169,20,.957]].map(([center,width,spacing])=>{
+  const re=new Float32Array(245),im=new Float32Array(245)
+  for(let i=53;i<=228;i++){
+   const g=s2Mode(i*spacing,center,width),phase=i*i*.7131
+   re[i]=g*Math.cos(phase);im[i]=g*Math.sin(phase)
+  }
+  const o=ctx.createOscillator()
+  o.setPeriodicWave(ctx.createPeriodicWave(re,im));o.frequency.value=spacing
+  o.connect(body);o.start()
+  return o
+ })
+ // Light modulation gives closely spaced motor groups different phase drift.
+ const vibrato=ctx.createOscillator(),depth=ctx.createGain()
+ vibrato.frequency.value=5.47;depth.gain.value=0
+ vibrato.connect(depth);vibrato.start()
+ return {carrier,motor,wheel,body,modes,vibrato,depth}
+}
+function s2Select(on,now){
+ if(on===s2Enabled)return
+ if(on&&!s2Cab)s2Cab=s2Timbre(ac)
+ const timbre=s2Cab
+ const groups=[voices,brakeVoices,coastVoices]
+ for(const group of groups)group.forEach(({wave},i)=>{
+  if(on){
+   wave.setPeriodicWave(group===coastVoices?timbre.wheel:
+    (group===voices?i<11:i<5)?timbre.carrier:timbre.motor)
+   if(i%2===0)timbre.depth.connect(wave.frequency)
+  }else wave.type='sine'
+ })
+ if(!on){
+  timbre.depth.disconnect()
+  timbre.body.gain.setTargetAtTime(0,now,.014)
+ }
+ s2Enabled=on
+}
+function s2Running(k,notch,now){
+ const {body,modes,vibrato,depth}=s2Cab
+ const rolling=ramp(0,12,k),pace=ramp(10,102,k)
+ const level=(.020+.087*pace+.012*(notch!==0))*rolling+.023*ramp(0,1,k)
+ body.gain.setTargetAtTime(level,now,.049)
+ modes[0].frequency.setTargetAtTime(.945+.105*pace,now,.09)
+ modes[1].frequency.setTargetAtTime(.91+.072*rolling+.025*pace,now,.09)
+ vibrato.frequency.setTargetAtTime(4.4+.059*k,now,.06)
+ depth.gain.setTargetAtTime(notch===0?.38:1.18+1.3*rolling,now,.035)
+}
 function ramp(a,b,x){let q=Math.min(1,Math.max(0,(x-a)/(b-a)));return q*q*(3-2*q)}
 // Speed-domain approximation of the carrier ramps and synchronous harmonics in the recording.
 function mitsubishi(u,regen){
@@ -1733,7 +1867,179 @@ function firstMotor(u,brake){
  [m,.075],[m*1.006,.032],[m*.5,.055]]
  return tones.map(([freq,g])=>[Math.max(16,freq),g*fade*roll*(brake?.86:1)])
 }
+
+// Keisei 3400: procedural resonators driven by white noise.
+function k34Band(hz,q,rate){
+ const w=2*Math.PI*hz/rate,a=Math.sin(w)/(2*q),b=a/(1+a),c=2*Math.cos(w)/(1+a),d=(1-a)/(1+a)
+ let x1=0,x2=0,y1=0,y2=0
+ return x=>{
+ const y=b*(x-x2)+c*y1-d*y2
+ x2=x1;x1=x;y2=y1;y1=y
+ return y
+ }
+}
+function k34Door(out,rate,opening){
+ const air=k34Band(opening?2450:1850,.85,rate),rail=k34Band(410,1.8,rate),panel=k34Band(126,3,rate)
+ const end=opening?2.54:2.78,start=opening?.28:.48
+ const knocks=opening?[[.04,.63],[.112,.28],[.29,.32],[end,.88],[end+.09,.43]]:[[.06,.32],[.46,.45],[end,1],[end+.055,.65],[end+.23,.36]]
+ let phase=0
+ for(let i=0;i<out.length;i++){
+ const t=i/rate,x=Math.random()*2-1
+ const speed=ramp(start,start+.33,t)*(1-ramp(end-.48,end+.025,t))
+ phase+=speed*2*Math.PI*(opening?29:24)/rate
+ const hiss=ramp(0,.06,t)*(1-ramp(.16,start+.48,t))+.46*ramp(end-.17,end,t)*(1-ramp(end,end+.34,t))
+ let hit=0,ring=0
+ for(const [at,power] of knocks){
+ const z=t-at
+ if(z<0||z>.38)continue
+ hit+=power*Math.exp(-z*50)
+ ring+=power*Math.exp(-z*21)*(Math.sin(580*z)+.48*Math.sin(1360*z)+.24*Math.sin(3170*z))
+ }
+ const roll=speed*(.82+.16*Math.sin(phase)+.09*Math.sin(phase*2.17))
+ const y=air(x)*(.31*hiss+.07*roll+.5*hit)+rail(x)*(.54*roll+1.7*hit)+panel(x)*(.85*roll+2*hit)+.32*ring
+ out[i]=.88*Math.tanh(y*1.45)
+ }
+}
+function k34Motor(u,regen){
+ const k=u*3.6,f=Math.max(18,9.6*k),a=ramp(0,4,k)*(regen?.83:1)
+ const low=(1-ramp(24,33,k))*(regen?.16:1),main=.028+.068*ramp(20,33,k)
+ const tones=[[f,main],[f*1.003+.85,main*.36],[f*.5,.04],[f*.25,.034],
+ [f*3,.071*low],[f*3+3,.022*low],[f*2,.017],[f*1.5,.011],[f*.75,.016],
+ [300,.014*low],[f*.125,.025],[f*1.01,.009],[f*4,.006*low]]
+ while(tones.length<19)tones.push([80,0])
+ return tones.map(([hz,g])=>[hz,g*a])
+}
+
+// 3100: low-speed carrier, sidebands and successive synchronous bands.
+function ks31Drive(u,brake){
+ const k=u*3.6,f=Math.max(10,k*8.28),a=ramp(0,brake?4:1.8,k)
+ const c=brake?1.8:0
+ const shift=(lo,hi)=>ramp(lo,hi,k+c)
+ const first=shift(19,24),second=shift(32,36),third=shift(46,52)
+ const carrier=2100+58*shift(13,19),pwm=(1-first)*(brake?.78:1)
+ const mid=first*(1-second),upper=second*(1-third)
+ const body=.034+.048*first-.036*third
+ return [[carrier,.044*pwm],[carrier+f*.32,.023*pwm],[carrier-f*.32,.022*pwm],
+ [carrier+f,.009*pwm],[carrier-f,.012*pwm],[1050,.014*pwm],
+ [f,body],[f*1.004+.7,body*.37],[f*.5,.032],[f*.25,.026],
+ [f*3,.118*mid],[f*3.009,.037*mid],[f*6,.018*mid],
+ [f*2,.052*upper],[f*2.006,.021*upper],[f*1.2,.039*upper],
+ [f*.75,.032*third],[f*1.5,.022*third],[f*.333,.028*third]]
+ .map(([hz,g])=>[hz,g*a*(brake?.88:1)])
+}
+function ks31Door(out,sr,opening,pair=false){
+ const upper=pair?(opening?745:625):737,lower=pair?494:490
+ const vent=k34Band(1800,.8,sr),slide=k34Band(pair?(opening?475:435):(opening?525:460),2.7,sr),body=k34Band(pair?86:145,3.8,sr)
+ const start=pair?.45:(opening?.39:.58),end=pair?(opening?2.53:3.04):(opening?2.62:2.88)
+ let phase=0
+ for(let i=0;i<out.length;i++){
+ const t=i/sr,x=Math.random()*2-1
+ const speed=ramp(start,start+.38,t)*(1-ramp(end-.46,end+.02,t))
+ phase+=2*Math.PI*(22+speed*15)/sr
+ const h=ramp(.2,.27,t)*(1-ramp(.36,.84,t))
+ const pulse=z=>z<0?0:Math.exp(-z*31)
+ const hit=.42*pulse(t-start)+pulse(t-end)+.46*pulse(t-end-.073)+(opening?0:.38*pulse(t-end-.22))
+ let y=vent(x)*(.15*h+.28*hit)+slide(x)*(.52*speed*(1+.16*Math.sin(phase))+.81*hit)+body(x)*(.62*speed+2.2*hit)
+ y+=.027*speed*Math.sin(phase*11)+.19*hit*Math.sin(2*Math.PI*116*(t-end))
+ for(let r=0;r<2;r++){
+ const z=t-.12-r*(pair?1:.99)
+ if(z<0||z>.88)continue
+ const low=z>=.3,b=low?z-.3:z,p=2*Math.PI*(low?lower:upper)*b
+ const env=ramp(0,.009,b)*Math.exp(-3.1*b)*(1-ramp(low?.46:.25,low?.58:.3,b))
+ y+=env*(low?.066*Math.sin(p)+.039*Math.sin(3*p)+.064*Math.sin(5*p):pair&&!opening?.083*Math.sin(p)+.043*Math.sin(3*p):.044*Math.sin(p)+.107*Math.sin(3*p))
+ }
+ out[i]=.9*Math.tanh(y*1.3)
+ }
+}
+
+// Keisei 3000 / Hokuso 7500. Shared synthesis; speed transitions estimated from recording.
+function ks30Pair(model){return model===13||model===16}
+function ks30Drive(u,brake){
+ const k=u*3.6,f=Math.max(12,k*8.12),a=ramp(0,brake?5:2,k)*(brake?.84:1)
+ const shift=k+(brake?1.5:0),p=ramp(17,20,shift),q=ramp(32,35,shift),r=ramp(43,49,shift)
+ const carrier=1-p,mid=p*(1-q),next=q*(1-r),base=.043+.028*r
+ const band=3.15*f+140
+ return [[2100,.024*carrier],[1050,.012*carrier],[2100+f*.4,.009*carrier],[2100-f*.4,.009*carrier],
+ [f,base],[f*1.004+.65,base*.42],[f*.5,.052],[f*.25,.038],
+ [band,.081*mid],[band*1.006,.025*mid],[band*2,.009*mid],
+ [f*2,.041*next],[f*2.007,.014*next],[f*1.5,.022*next],
+ [f*.75,.033*r],[f*.6,.031*r],[f/3,.023],[f*1.008,.012],[f*3,.018*(1-p)]]
+ .map(([hz,g])=>[hz,g*a])
+}
+
+// Keisei 3700 / Hokuso 7300. Crossfade the carrier and synchronous pulse bands.
+function ks37Pair(m){return m===11||m===15}
+function ks37Drive(u,brake){
+ const k=u*3.6,f=Math.max(12,8.66*k),b=brake?2:0
+ const x=ramp(18-b,19.4-b,k),y=ramp(27-b,28.5-b,k),h=ramp(43,49,k)
+ const carrier=(brake?537:487)+14.1*k,lo=1-x,mid=x*(1-y)
+ const level=ramp(brake?3:0,brake?9:4,k)*(brake?.91:1)
+ const gear=.029+.066*y-.052*h
+ return [[carrier,.116*lo],[carrier*1.005,.032*lo],[carrier+f*.56,.016*lo],[carrier-f*.56,.021*lo],
+ [f*3,.082*mid],[f*3.012,.032*mid],[f*6,.009*mid],
+ [f*2,.046*y*(1-h)],[f*2.011,.016*y*(1-h)],
+ [f,gear],[f*1.004+.65,gear*.35],[f*.5,.044],[f*.25,.035],
+ [f*.56,.044*h],[f*.562,.013*h],[f*1.14,.021*h],[f/3,.026],
+ [f*1.5,.012],[f*.75,.019]].map(([hz,g])=>[hz,g*level])
+}
+function ks37Door(out,sr,opening){
+ const air=k34Band(2110,3,sr),rail=k34Band(480,4,sr),plate=k34Band(86,2.3,sr)
+ const start=opening?.29:.45,end=opening?2.46:3.02
+ const pulse=z=>z<0?0:Math.exp(-z*26)
+ let phase=0,wheel=0
+ for(let i=0;i<out.length;i++){
+ const t=i/sr,x=Math.random()*2-1
+ const speed=ramp(start,start+.55,t)*(1-ramp(end-.33,end,t))
+ const hiss=ramp(.018,.11,t)*(1-ramp(.39,1.42,t))
+ const hit=.42*pulse(t-.035)+.34*pulse(t-start)+pulse(t-end)+.53*pulse(t-end-.068)
+ const freq=opening?440+301*ramp(.62,1.25,t):612+197*ramp(.62,2.45,t)
+ phase+=2*Math.PI*freq/sr
+ wheel+=2*Math.PI*(15+21*speed)/sr
+ const roll=speed*(.78+.18*Math.sin(wheel)+.1*Math.sin(wheel*2.14))
+ const rub=opening?.054+.039*Math.cos(2*Math.PI*(t-1.34)):.051
+ const sound=air(x)*(.36*hiss+.21*hit)+rail(x)*(.38*roll+.86*hit)+plate(x)*(1.12*roll+3*hit)
+ out[i]=.88*Math.tanh(sound+roll*rub*Math.sin(phase)+.27*hit*Math.sin(2*Math.PI*94*(t-end)))
+ }
+}
+
+// 9100: carrier sweep, stepped pulse bands, gear and high-speed harmonics.
+function cf91Drive(u,brake){
+ const k=3.6*u,f=Math.max(12,8.75*k),q=k+(brake?1.3:0)
+ const a=ramp(18,19.5,q),b=ramp(26,28,q),c=ramp(39,46,q),d=ramp(65,78,q)
+ const start=(brake?508:457)+15.4*k,mid=a*(1-b)
+ const load=ramp(brake?2.8:0,brake?9:3,k)*(brake?.93:1)
+ const body=.022+.088*b-.075*c
+ return [[start,.10*(1-a)],[start*1.006,.026*(1-a)],[start-f*.59,.025*(1-a)],
+ [start+f*.52,.018*(1-a)],[f*3,.084*mid],[f*3.013,.029*mid],[f*2,.053*b*(1-c)],
+ [f,body],[f*1.005+.3,body*.32],[f*.5,.04],[f*.25,.042],
+ [f*1.2,.058*c],[f*1.204,.021*c],[f*.6,.042*c],[f*.3,.028*c],
+ [f*1.65,.017*c*(1-d)],[f*.75,.021],[f*2.4,.008*c],[f*.21,.035*d]]
+ .map(([hz,g])=>[hz,g*load])
+}
+function cf91Door(out,sr,opening){
+ const piston=k34Band(1980,1.6,sr),guide=k34Band(opening?493:472,5,sr),panel=k34Band(opening?118:104,4,sr)
+ const begin=opening?.27:.43,end=opening?2.75:2.93
+ const tap=z=>z<0?0:Math.exp(-z*30)
+ let phase=0,roller=0
+ for(let i=0;i<out.length;i++){
+ const t=i/sr,x=Math.random()*2-1
+ const motion=ramp(begin,begin+.42,t)*(1-ramp(end-.4,end,t))
+ const hiss=ramp(.01,.12,t)*(1-ramp(.33,.91,t))
+ const impact=.44*tap(t-.06)+.46*tap(t-begin)+tap(t-end)+.52*tap(t-end-.084)
+ roller+=2*Math.PI*(14+23*motion)/sr
+ phase+=2*Math.PI*(opening?832+9*motion:867-64*ramp(.55,2.17,t))/sr
+ const roll=motion*(.83+.17*Math.sin(roller))
+ const y=piston(x)*(.26*hiss+.17*impact)+guide(x)*(.65*roll+1.03*impact)
+ +panel(x)*(1.68*roll+2.5*impact)+.033*roll*Math.sin(phase)+.24*impact*Math.sin(2*Math.PI*108*(t-end))
+ out[i]=.89*Math.tanh(y)
+ }
+}
 function spectrum(u,model=vehicle){
+ if(model===17)return cf91Drive(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
+ if(ks37Pair(model))return ks37Drive(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
+ if(ks30Pair(model))return ks30Drive(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
+ if(model===14)return ks31Drive(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
+ if(model===12)return k34Motor(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
  if(model===10)return asakusaMotor(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
  if(model===9)return sixthMotor(u,false).concat([[70,0],[80,0],[90,0],[100,0]])
  if(model===8)return firstMotor(u,false).concat([[80,0],[90,0],[100,0],[110,0]])
@@ -1744,25 +2050,15 @@ function spectrum(u,model=vehicle){
  if(model===3)return yellowDrive(u,false).concat([[80,0],[90,0],[100,0],[110,0]])
  if(model===2)return toyoGTO(u,false).concat([[90,0],[120,0],[150,0],[180,0]])
  if(model===1||model===21)return mitsubishi(u,false).concat([[80,0],[90,0],[100,0],[110,0]])
- const t=stage(u),k=u*3.6
- let j=0
- while(j+1<notes.length&&t>=notes[j+1][0])j++
- const [on,p,amp]=notes[j],f=Math.max(15,Math.min(120,2.94*k-6))
- const launch=1-ramp(2.03,2.11,t),hold=ramp(2.03,2.11,t)*(1-ramp(35,36.5,k))
- const mid=ramp(35,36.5,k)*(1-ramp(54,56,k)),fast=ramp(54,56,k)
- const base=3.23*k+7,wind=1-.61*ramp(68,103,k)
- const note=amp*launch*(.84+.16*Math.exp(-(t-on)*13))
- return [[p,note],[2*p,note*(j===1?.32:.14)],[p*.5+7,j>=5?.093*launch:.012*launch],
- [p+4,note*.085],[p-6,note*.072],[3*p,note*.053],
- [800,.123*hold],[1600,.029*hold],[400+f,.095*hold],[400-f,.082*hold],
- [400,.038*hold],[1280,.014*hold],[800+2.5,.022*hold],
- [Math.max(55,8.18*k-31),.071*ramp(10,21,k)*(1-fast)],
- [base*4,.135*mid],[base*2,.16*fast*wind+.054*mid],[base*3,.051*mid+.027*fast],
- [base*6,.026*mid],[base,.061*(mid+fast)],[base*2+2.1,.026*fast*wind],
- [base*2.35,.065*fast*wind],[base*4.01,.019*fast],[89,.05*launch]]
+ return s2Power(u)
 }
 let coastBus,coastVoices=[],wasCoasting=false
 function coastSpectrum(u,model=vehicle){
+ if(model===17){const f=Math.max(12,u*3.6*8.75);return [[f,.038],[f*1.005+.3,.014],[f*.5,.042],[f*.25,.038],[f*1.2,.036],[f*.6,.021],[f*.3,.02],[f*2.4,.005]]}
+ if(ks37Pair(model)){const f=Math.max(12,u*3.6*8.66);return [[f,.045],[f*1.004+.65,.017],[f*.5,.045],[f*.25,.038],[f*.56,.03],[f*1.14,.014],[f/3,.023],[f*2,.006]]}
+ if(ks30Pair(model)){const f=Math.max(12,u*3.6*8.12);return [[f,.042],[f*1.004+.65,.017],[f*.5,.052],[f*.25,.038],[f*.75,.027],[f*.6,.018],[f/3,.02],[f*2,.004]]}
+ if(model===14){const f=Math.max(14,u*3.6*8.28);return [[f,.045],[f*1.004,.018],[f*.5,.041],[f*.25,.04],[f*.75,.021],[f*1.5,.009],[f/3,.023],[f*2,.004]]}
+ if(model===12){const f=Math.max(18,9.6*u*3.6);return [[f,.052],[f*1.003+.85,.018],[f*.5,.05],[f*.25,.045],[f*.75,.018],[f*1.5,.008],[f*.33,.018],[f*2,.005]]}
  if(model===10){const m=Math.max(14,u*3.6*8.02);return [[m,.067],[m*1.004,.032],[m*.5,.058],[m*.25,.045],[m*.75,.023],[m*1.5,.012],[m*.33,.02],[m*2,.005]]}
  if(model===9){const m=Math.max(16,u*3.6*8.12);return [[m,.047],[m*1.006,.017],[m*.5,.053],[m*.25,.046],[m*.84,.026],[m*1.5,.009],[m*.33,.019],[m*2,.003]]}
  if(model===8){const m=Math.max(16,u*3.6*8.7);return [[m,.058],[m*1.006,.026],[m*.5,.059],[m*.25,.041],[m*.75,.017],[m*1.5,.011],[m*.33,.019],[m*2,.005]]}
@@ -1788,18 +2084,18 @@ function coastSpectrum(u,model=vehicle){
  const g=Math.max(14,10.62*u)
  return [[g,.059],[g*4.8,.073],[g*4.8-2,.024],[g*4.2,.018],[g*2,.052],[g*.5,.045],[g*3,.011],[g*6,.008]]
  }
- const f=Math.max(12,u*10.72),mesh=f*1.48,beat=1.3+u*.04
- return [[f,.059],[mesh,.073],[mesh-beat,.024],[mesh+beat,.018],
- [f*.73,.052],[f*.365,.045],[f*2.12,.011],[f*3.96,.008]]
+ return s2Coast(u)
 }
 let brakeBus,brakeVoices=[],braking=false
 function brakeSpectrum(u,notch,model=vehicle){
  const k=u*3.6,load=Math.min(5,Math.max(1,-notch))/5
  const tail=ramp(0,.85,k)*(.6+.4*ramp(0,6,k))
- const f=Math.max(18,k*9.54-8),h=ramp(45,52,k),low=1-ramp(20,23,k)
- const m=ramp(17,21,k)*(1-ramp(30,35,k)),strong=ramp(24,36,k)*(1-ramp(41,55,k))
- const edge=1-ramp(65,87,k)
  const level=(.32+.53*Math.sqrt(load))*tail
+ if(model===17)return {level,tones:cf91Drive(u,true)}
+ if(ks37Pair(model))return {level,tones:ks37Drive(u,true)}
+ if(ks30Pair(model))return {level,tones:ks30Drive(u,true)}
+ if(model===14)return {level,tones:ks31Drive(u,true)}
+ if(model===12)return {level,tones:k34Motor(u,true)}
  if(model===10)return {level,tones:asakusaMotor(u,true)}
  if(model===9)return {level,tones:sixthMotor(u,true)}
  if(model===8)return {level,tones:firstMotor(u,true)}
@@ -1810,14 +2106,7 @@ function brakeSpectrum(u,notch,model=vehicle){
  if(model===3)return {level:(.33+.5*Math.sqrt(load))*tail,tones:yellowDrive(u,true)}
  if(model===2)return {level:(.33+.51*Math.sqrt(load))*tail,tones:toyoGTO(u,true)}
  if(model===1||model===21)return {level:(.34+.51*Math.sqrt(load))*tail,tones:mitsubishi(u,true)}
- const tones=[
- [f,.085*edge+.116*strong+.024],[f+1.85,.029*strong],[f*1.176,.113*h+.036*(1-low)],
- [f/3,.103*h],[f*.588,.041*h],[f*1.67,.102*m],[f*2,.067*m+.026*low],
- [f*2.5,.047*m],[f*1.5,.044*strong],[f*1.315,.036*h],
- [400,.05*low],[800,.073*low],[400+.365*f,.083*low],[Math.max(38,400-.365*f),.033*low],
- [800+f*.84,.028*low],[464,.042*low],[800+2.3,.013*low],
- [f*2.02,.018*strong],[f*1.176+2.2,.018*h]]
- return {level,tones}
+ return s2Brake(u,load)
 }
 function setBrakeSound(now){
  if(n>=0){
@@ -1829,7 +2118,7 @@ function setBrakeSound(now){
  braking=true
  tones.forEach(([freq,gain],i)=>{
  const {wave,amp}=brakeVoices[i]
- wave.frequency.setTargetAtTime(Math.max(1,freq),now,.014)
+ wave.frequency.setTargetAtTime(Math.max(1,freq),now,s2Enabled?.011:.014)
  amp.gain.setTargetAtTime(gain,now,.024)
  })
 }
@@ -1899,7 +2188,7 @@ function startSound(){
  const wave=ac.createOscillator(),amp=ac.createGain()
  wave.type='sine';wave.frequency.value=freq;amp.gain.value=level
  wave.connect(amp);amp.connect(coastBus);wave.start()
- coastVoices.push(wave)
+ coastVoices.push({wave,amp,level})
  }
  for(const [freq] of spectrum(0)){
  const wave=ac.createOscillator(),amp=ac.createGain()
@@ -2149,7 +2438,7 @@ function upMotors(){
  const audible=new Set()
  for(const t of traffic){
  const end=t.p+18*t.cars,p=Math.max(t.p,Math.min(end,x))
- if(t.model===17||t.model===16||t.model===15||t.model===14||t.model===13||t.model===12||t.model===11||t.speed<=0||Math.abs(p-x)>112)continue
+ if(t.speed<=0||Math.abs(p-x)>112)continue
  const dx=upAxis(p,t.type)+5.3*spread(x)+(service?0:mainDown(x))
  const dh=upHeight(p)-elevation(x)
  const dist=Math.hypot(dx,dh*3,p-x)
@@ -2319,6 +2608,7 @@ function stationMusic(dt){
 }
 
 function quiet(keepAir=false){
+ if(s2Enabled)s2Cab.body.gain.setTargetAtTime(0,ac.currentTime,.015)
  stopWind()
  if(!keepAir)for(const p of platforms)fadePA(p,true)
  if(!keepAir){fadePass();for(const t of upVoices.keys())stopUpVoice(t)}
@@ -2388,7 +2678,8 @@ function motor(){
  const now=ac.currentTime
  if(!sounding){clearTimeout(sleepTimer);sounding=true}
  if(video[3])updateWind(v,now)
- if(vehicle===11||vehicle===12||vehicle===13||vehicle===14||vehicle===15||vehicle===16||vehicle===17)return
+ s2Select(vehicle===0,now)
+ if(s2Enabled)s2Running(v*3.6,n,now)
  setBrakeSound(now)
  if(n<=0){
   if(!wasCoasting)master.gain.setTargetAtTime(0,now,.082)
@@ -2396,15 +2687,19 @@ function motor(){
   const speedFade=Math.min(1,v/2.5)
   const level=speedFade*speedFade*(.24+.30*Math.min(1,v/22))*(n<0&&n>-6?.52:1)
   coastBus.gain.setTargetAtTime(level,now,.060)
-  coastSpectrum(v).forEach(([freq],i)=>coastVoices[i].frequency.setTargetAtTime(freq,now,.024))
+  coastSpectrum(v).forEach(([freq,g],i)=>{
+   const part=coastVoices[i]
+   part.wave.frequency.setTargetAtTime(freq,now,.024)
+   if(part.level!==g){part.amp.gain.setTargetAtTime(g,now,.025);part.level=g}
+  })
   return
  }
  if(wasCoasting){coastBus.gain.setTargetAtTime(0,now,.043);wasCoasting=false}
  master.gain.setTargetAtTime(.34+.105*n,now,.027)
  spectrum(v).forEach(([freq,level],i)=>{
  const {wave,amp}=voices[i]
- wave.frequency.setTargetAtTime(freq,now,(vehicle===7||vehicle===23||vehicle===18||vehicle===19)?.019:.003)
- amp.gain.setTargetAtTime(level,now,.012)
+ wave.frequency.setTargetAtTime(freq,now,s2Enabled?.010:(vehicle===7||vehicle===23||vehicle===18||vehicle===19)?.019:.003)
+ amp.gain.setTargetAtTime(level,now,s2Enabled?(i<6?.007:.016):.012)
  })
 }
 function set(k){
@@ -2587,6 +2882,7 @@ function stopPilot(){
  if(pilotVoice){pilotVoice.stop();pilotVoice=null}
 }
 function pilotBeep(){
+ if(vehicle===12)return
  if(muted||!ac||!ac.createBuffer)return
  stopPilot()
  const buf=ac.createBuffer(1,Math.ceil(ac.sampleRate*.48),ac.sampleRate)
@@ -2667,7 +2963,11 @@ function doorSound(){
  if(!doorBuffer){
  doorBuffer=ac.createBuffer(1,Math.ceil(ac.sampleRate*duration),ac.sampleRate)
  const samples=doorBuffer.getChannelData(0)
- if(classic)classicDoor(samples,ac.sampleRate,doorState==='opening')
+ if(vehicle===17)cf91Door(samples,ac.sampleRate,doorState==="opening")
+ else if(ks37Pair(vehicle))ks37Door(samples,ac.sampleRate,doorState==="opening")
+ else if(vehicle===14||ks30Pair(vehicle))ks31Door(samples,ac.sampleRate,doorState==="opening",ks30Pair(vehicle))
+ else if(vehicle===12)k34Door(samples,ac.sampleRate,doorState==="opening")
+ else if(classic)classicDoor(samples,ac.sampleRate,doorState==='opening')
  else{
  doorPCM(samples,ac.sampleRate)
  if(vehicle===10)asakusaAir(samples,ac.sampleRate)
@@ -2675,7 +2975,7 @@ function doorSound(){
  else if(vehicle!==11&&vehicle!==12&&vehicle!==13&&vehicle!==14&&vehicle!==15&&vehicle!==16&&vehicle!==17&&vehicle!==22)vehicleChimePCM(samples,ac.sampleRate)
  }
  if(gated){
- platformChimePCM(samples,ac.sampleRate,doorState==='opening')
+ if(vehicle!==12)platformChimePCM(samples,ac.sampleRate,doorState==='opening')
  platformDrivePCM(samples,ac.sampleRate)
  }
  doorMixes.set(key,doorBuffer)
@@ -7802,7 +8102,8 @@ for(let j=0;j<4;j++)byId('type'+j).onclick=()=>{couple();chooseService(j);runBtn
 function startSelection(){
  const model=fleetModels.find(([m])=>m===vehicle)[1]
  for(const id of ['runModel','tickerModel'])byId(id).textContent=model
- byId('wideModel').textContent=vehicle===0||vehicle===3?'新1000形':model
+ byId('wideModel').textContent=model
+ byId('wideModel').dataset.long=model.length>16?'yes':'no'
  pickVehicle.setAttribute('aria-label',model+'　車両変更')
  for(const index of [0,1]){
  byId('newFace'+index).setAttribute('display',is600?'inline':'none')

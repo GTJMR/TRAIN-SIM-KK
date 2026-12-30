@@ -238,7 +238,7 @@ main{isolation:isolate}
 #pickLabel{font-style:normal}
 #deadheadTitle{display:none}
 #panel #airPicker{background:#102335;color:#dceefa;min-width:0;width:69%;border:.08em solid #66839b;font:bold 2.24em/1.4 system-ui;padding:0 .4em}
-#airNotice{position:fixed;z-index:55;left:50%;top:16%;transform:translate(-50%,-50%);color:#f9fcff;font:bold min(2.4vw,4vh) system-ui;background:#102237ef;border-bottom:.18em solid #60c4fa;padding:.75em 1.25em;white-space:nowrap;pointer-events:none}
+#passNotice,#airNotice{position:fixed;z-index:55;left:50%;top:16%;transform:translate(-50%,-50%);color:#f9fcff;font:bold min(2.4vw,4vh) system-ui;background:#102237ef;border-bottom:.18em solid #60c4fa;padding:.75em 1.25em;white-space:nowrap;pointer-events:none}
 #airNotice[data-turn=yes]{animation:changeCab 3.2s ease both}
 @keyframes changeCab{0%,26%{box-shadow:0 0 0 180vmax #040811fa}80%,100%{box-shadow:0 0 0 180vmax transparent}}
 #direction{display:flex;gap:1em;margin:0 0 1.2em}
@@ -1102,7 +1102,7 @@ body #studio{position:fixed;inset:0;transform:none;margin:auto;width:100vw;heigh
 <option value="4">大雪</option>
 </select></div></div><div class=mfoot><button id=back>◀ 戻る</button><span id=startText>列車を選んで運転開始</span><select id=pickStart aria-label="始発駅"></select></div>
 </div></div></div>
-<div id=stage inert><div id=airNotice hidden role=status></div><main id=cab><div id=rating hidden role=status aria-live=polite>
+<div id=stage inert><div id=passNotice hidden role=status></div><div id=airNotice hidden role=status></div><main id=cab><div id=rating hidden role=status aria-live=polite>
 <svg viewBox="0 0 320 124" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
 <defs><linearGradient id="rankChrome" x2="0" y2="1"><stop stop-color="#fff"/><stop offset=".38" stop-color="#fff"/><stop offset=".49" stop-color="#d6e1ed"/><stop offset=".54" stop-color="#798698"/><stop offset=".9" stop-color="#f9fafb"/><stop offset="1" stop-color="#abb5c1"/></linearGradient>
 <linearGradient id="rankTrail" x2="1" y2="0"><stop stop-color="var(--fill)"/><stop offset="1" stop-color="var(--fill)" stop-opacity=".6"/></linearGradient></defs>
@@ -3421,11 +3421,11 @@ function stopUpVoice(t){
 function upMotors(){
  if(!ac||muted||box.open||!ac.createOscillator)return
  const audible=new Set()
- for(const t of traffic){
+ for(const t of visibleTraffic()){
  const end=t.p+18*t.cars,p=Math.max(t.p,Math.min(end,x))
  if(t.speed<=0||Math.abs(p-x)>112)continue
- const dx=airActive?airGap(mapAt(p)):inbound?northAxis(-p)-oppositeAxis(-p,t.type):upAxis(p,t.type)+5.3*spread(x)+(service?0:mainDown(x))
- const dh=inbound?elevation(-p)-upHeight(-x):upHeight(p)-elevation(x)
+ const dx=t.same?sameOffset(mapAt(p),t.type):airActive?airGap(mapAt(p)):inbound?northAxis(-p)-oppositeAxis(-p,t.type):upAxis(p,t.type)+5.3*spread(x)+(service?0:mainDown(x))
+ const dh=t.same?0:inbound?elevation(-p)-upHeight(-x):upHeight(p)-elevation(x)
  const dist=Math.hypot(dx,dh*3,p-x)
  if(dist>112)continue
  if(ac.state==='suspended'){startSound();continue}
@@ -3439,7 +3439,7 @@ function upMotors(){
  filter.connect(gain)
  if(ac.createStereoPanner){
  const pan=ac.createStereoPanner()
- pan.pan.value=.49;gain.connect(pan);pan.connect(ac.destination)
+ pan.pan.value=t.same?Math.sign(dx)*.49:.49;gain.connect(pan);pan.connect(ac.destination)
  }else gain.connect(ac.destination)
  const bank=Array.from({length:23},()=>{
  const w=ac.createOscillator(),vol=ac.createGain()
@@ -3453,7 +3453,7 @@ function upMotors(){
  const tones=regen?regen.tones:t.motion>0?spectrum(u,t.model):coastSpectrum(u,t.model)
  const factor=regen?regen.level:t.motion>0?.85:.39
  const level=.41*factor*(1-ramp(75,112,dist))/(1+(dist/23)**1.6)
- const pitch=1+(v+u)*.0024*Math.tanh((t.p-x)/16)
+ const pitch=1+(t.same?v-u:v+u)*.0024*Math.tanh((t.p-x)/16)
  b.filter.frequency.setTargetAtTime(3800/(1+dist*.016),now,.065)
  b.gain.gain.setTargetAtTime(level,now,.038)
  b.bank.forEach(([w,vol],j)=>{
@@ -3474,15 +3474,16 @@ function fadePass(){
 function passSound(){
  upMotors()
  if(!ac||muted||ac.state!=='running'||!ac.createBiquadFilter)return
- let peak=0,rate=1
- for(const t of traffic){
+ let peak=0,rate=1,side=.52
+ for(const t of visibleTraffic()){
  const gap=Math.max(t.p-x,x-t.p-t.cars*18,0)
  if(gap>62||t.speed+v<.4)continue
  const p=Math.min(t.p+t.cars*18,Math.max(t.p,x))
- const across=airActive?airGap(mapAt(p)):inbound?northAxis(-p)-oppositeAxis(-p,t.type):upAxis(p,t.type)+5.3*spread(p)+(service?0:mainDown(p))
- const speed=Math.min(1,(v+t.speed)/45)
- const level=(.13+.59*speed)*Math.min(1,(t.speed+v)/5)/(1+(gap/11)**2+(across/7)**2+((inbound?elevation(-p)-upHeight(-x):upHeight(p)-elevation(x))/4)**2)
+ const across=t.same?sameOffset(mapAt(p),t.type):airActive?airGap(mapAt(p)):inbound?northAxis(-p)-oppositeAxis(-p,t.type):upAxis(p,t.type)+5.3*spread(p)+(service?0:mainDown(p))
+ const relative=t.same?Math.abs(v-t.speed):v+t.speed,speed=Math.min(1,relative/45)
+ const level=(.13+.59*speed)*Math.min(1,relative/5)/(1+(gap/11)**2+(across/7)**2+((t.same?0:inbound?elevation(-p)-upHeight(-x):upHeight(p)-elevation(x))/4)**2)
  if(level>peak){
+ side=t.same?Math.sign(across)*.52:.52
  peak=level*(.83+.17*Math.cos((x-t.p)*Math.PI/4.5))
  rate=(.68+speed*.56)*(1+.07*Math.tanh((t.p-x)/9))
  }
@@ -3502,10 +3503,12 @@ function passSound(){
  }
  src.buffer=passBuffer;src.loop=true;filter.type='lowpass';filter.frequency.value=640
  gain.gain.value=0;src.connect(filter);filter.connect(gain)
- if(ac.createStereoPanner){const pan=ac.createStereoPanner();pan.pan.value=.52;gain.connect(pan);pan.connect(ac.destination)}
+ let pan=null
+ if(ac.createStereoPanner){pan=ac.createStereoPanner();pan.pan.value=side;gain.connect(pan);pan.connect(ac.destination)}
  else gain.connect(ac.destination)
- src.start();passAudio={src,gain}
+ src.start();passAudio={src,gain,pan}
  }
+ passAudio.pan?.pan.setTargetAtTime(side,ac.currentTime,.075)
  passAudio.src.playbackRate.setTargetAtTime(rate,ac.currentTime,.078)
  passAudio.gain.gain.setTargetAtTime(peak,ac.currentTime,.06)
 }
@@ -4293,7 +4296,7 @@ function handleDoors(dt){
  cancelHold();recoveryBrake=false;doorState='closed';if(hasScreenDoors())stopDoorAudio();pilotBeep()
  }else if(doorState==='opening'&&doorTime>=(hasScreenDoors()?gateReady:3.42)){
  doorState='open';stopDoorAudio()
- }else if(doorState==='open'&&doorTime>=openDwell){
+ }else if(doorState==='open'&&doorTime>=openDwell&&!waitingPass()){
  if(L===stops.at(-1)&&flightRun&&!flightRun.second)connectKamata()
  else if(L===stops.at(-1))popup(true)
  else{
@@ -4416,6 +4419,7 @@ function wheelSpeed(){
 function step(dt){
  if(box.open)return
  if(recovering){if(atcActive)forcedStop(dt);else recoverStop(dt);return}
+ advanceFollowing(dt)
  if(handleDoors(dt))return
  if(automatic)drivePilot(dt)
  if(arrivalStamp===null&&n>0){arrivalStamp=scheduledTime();clockStamp=-1}
@@ -4602,6 +4606,13 @@ function hud(){
    const text=status.label+' '+status.seconds+'秒'
    if(doorState==='opening'||doorState==='open'||doorState==='closed'&&v>0&&d>0&&!b&&k<=limit)hint.textContent=text+'　｜　'+(doorState==='opening'||doorState==='open'?nextStop()+' 停車中':(passAt?'通過':'到着')+'予定 '+clockText(scheduledTime(passAt)))
   }
+ }
+ const passTrain=waitingPass(),notice=document.getElementById('passNotice')
+ notice.hidden=!wide||!passTrain
+ if(passTrain){
+  const seconds=Math.ceil((passTrain.r.clear-passTrain.p)/passTrain.speed)
+  hint.textContent=(passTrain.p+144<x-train.cars*18?'快特の通過待ち':passTrain.p<=x?'快特が通過中':'快特の通過待ち')+'　あと'+seconds+'秒'
+  if(wide&&notice.textContent!==hint.textContent)notice.textContent=hint.textContent
  }
 }
 // Signal positions in metres, aspect 0 red, 1 amber, 2 green, identification plate
@@ -4855,7 +4866,63 @@ function spawnUp(first){
  }
  trafficNext=trafficClock+22+Math.random()*38
 }
+// All distances here increase in the driver's direction. p is the rear coupler.
+// Only book passes on independent tracks, with the full local clear of both points.
+let sameTrains=[],passes=[]
+function sameAxis(p,type){return inbound?upAxis(p,type):oppositeAxis(p,type)}
+function sameOffset(p,type){return (inbound?-1:1)*(sameAxis(p,type)-sameAxis(p,service))}
+function visibleTraffic(){return sameTrains.length?traffic.concat(sameTrains):traffic}
+function planPasses(){
+ const runs=[]
+ if(airActive||freight())return runs
+ for(const [j,speed] of [[4,17],[7,22],[16,24],[18,25],[21,23],[28,24],[34,24],[41,12]]){
+  if(!allStops[j]||allStops[j]!==mainLine.allStops[j])continue
+  const cars=service?4:train.cars
+  const stop=inbound?9*cars-upCentres[j]:allStops[j]-(cars===4?18:0)
+  if(stop<=stops[startIndex]||stop>=stops.at(-1)||(!service&&!stops.includes(stop)))continue
+  const gap=q=>Math.abs(sameAxis(mapAt(q),3)-sameAxis(mapAt(q),0))
+  let lo=stop,hi=stop
+  while(lo>stop-350&&gap(lo)>=3.35)lo--
+  while(hi<stop+350&&gap(hi)>=3.35)hi++
+  if(lo+7>stop-18*cars||hi-7<stop)continue
+  while(hi<stop+650&&gap(hi)>.02)hi++
+  if(hi>=stop+650)continue
+  const rear=stop-200-144,clear=hi+90
+  runs.push({j,stop,speed,rear,clear,wait:(clear-rear)/speed,approach:Math.min(38,stop-72-lo-7)})
+ }
+ return runs
+}
+function advanceFollowing(dt){
+ for(const r of passes){
+  if(r.used)continue
+  if(service){
+   if(x<r.stop-530||x>r.stop+20)continue
+   const speed=Math.sqrt(1.5*r.approach)
+   sameTrains.push({same:true,model:1,type:0,cars:4,p:r.stop-72-r.approach,speed,motion:-.75,open:0,park:r.j,r})
+  }else{
+   if(L!==r.stop||Math.abs(x-L)>5||!(doorState==='opening'||doorState==='open'))continue
+   sameTrains.push({same:true,model:28,type:3,cars:8,p:r.rear,speed:r.speed,motion:0,open:0,park:-1,r})
+  }
+  r.used=true
+ }
+ for(let i=sameTrains.length-1;i>=0;i--){
+  const t=sameTrains[i]
+  if(t.type){
+   // Keep opening the gap until the tail is beyond the visible horizon.
+   if(t.p>=t.r.clear)t.speed=Math.max(t.speed,v+4)
+   t.p+=t.speed*dt
+   if(t.p>x+490&&t.p>t.r.clear+5)sameTrains.splice(i,1)
+  }else{
+   t.speed=Math.max(0,t.speed-.75*dt)
+   t.p=t.r.stop-72-t.speed*t.speed/1.5
+   if(x>t.r.stop+180)sameTrains.splice(i,1)
+  }
+ }
+}
+function waitingPass(){return sameTrains.find(t=>t.type&&t.r.stop===L&&t.p<t.r.clear)}
+
 function resetTraffic(){
+ sameTrains=[];passes=planPasses()
  for(const p of platforms){fadePA(p,true);p.owner=null;p.elapsed=0}
  traffic=[];trafficClock=trafficSerial=0;southQueued=false;trafficNext=0;
  if(airActive){
@@ -5105,11 +5172,13 @@ function createScene(allowMaps=true){
  }
  void main(){
  world=pos;tint=col;screenPart=0.;lightPoint=pos;
- if(upPose.x!=0.)lightPoint=vec3(upPose.y+pos.x,pos.y+upPose.w,upPose.x+pos.z*(1.-2.*reverseCab.x));
+ // upPose.w carries a 128 m bias for forward-facing consists.
+ float sameFacing=step(64.,upPose.w),lift=upPose.w-128.*sameFacing,face=1.-2.*sameFacing;
+ if(upPose.x!=0.)lightPoint=vec3(upPose.y+pos.x*face,pos.y+lift,upPose.x+pos.z*(1.-2.*reverseCab.x)*face);
  if(upPose.x!=0.){
  float t=upPose.x;
  vec3 pose=trackPose(t);float yaw=flight.x>1.5||cam.x>=(svc==1.?40512.:40900.)?0.:heading(cam.x),h=yaw+reverseCab.x*3.14159265+atan((cabShift(cam.x+1.)-cabShift(cam.x-1.))*.5),q=pose.z;
- float b=q+atan(upPose.z)+reverseCab.x*3.14159265;
+ float b=q+atan(upPose.z)+(reverseCab.x+sameFacing)*3.14159265;
  if(col.r>2.&&col.r<3.){
   if(upLook.x==6.||upLook.x==25.){gl_Position=vec4(2.,2.,2.,1.);return;}
   tint.r-=2.;
@@ -5159,7 +5228,7 @@ function createScene(allowMaps=true){
  +cabX*vec2(cos(b),-sin(b))+cabZ*vec2(sin(b),cos(b));
  float z=dot(xy,vec2(sin(h),cos(h)));
  float pitch=reverseCab.x<.5&&t>7206.&&t<8700.?0.:(rise(t+3.)-rise(t-3.))/6.;
- float y=pos.y-2.64-cam.w+rise(t)+upPose.w+(1.-2.*reverseCab.x)*cabZ*pitch-rise(cam.x)-(z+cabAlignment.x)*cameraGrade;
+ float y=pos.y-2.64-cam.w+rise(t)+lift+(1.-2.*reverseCab.x)*face*cabZ*pitch-rise(cam.x)-(z+cabAlignment.x)*cameraGrade;
  gl_Position=vec4(dot(xy,vec2(cos(h),-sin(h)))*cam.y,y*cam.z+.16*z,z*1.0006-.30,z);
  return;
  }
@@ -5484,7 +5553,7 @@ vec3 trainSign(vec2 q,float aspect,float tile,float row){
 // 3400 painted steel. Broad sky reflection follows the viewing elevation.
  // 3700: satin stainless, broad sky and track reflections plus two pressed beads.
  vec3 inox37(vec3 p,float night,bool ribs,bool panel){
- float distanceZ=orbit.z>0.?p.z+upPose.z-orbit.w:((upPose.x-cam.x)*(1.-2.*reverseCab.x))+p.z;
+ float distanceZ=orbit.z>0.?p.z+upPose.z-orbit.w:((upPose.x-cam.x)*(1.-2.*reverseCab.x))+p.z*(1.-2.*step(64.,upPose.w));
  float viewSide=orbit.z>0.?sin(orbit.x):0.;
  float pitch=orbit.z>0.?sin(orbit.y):0.;
  float depth=orbit.z>0.?orbit.z:abs(distanceZ);
@@ -5986,7 +6055,7 @@ void main(){
  reflected+=vec3(.08,.073,.051)*streak-.061*frame+.041*smoothstep(.62,.89,sin(d*.78+y*2.3+cam.x*.025));
  if(orbit.z==0.){
   float skyBand=smoothstep(2.05,3.63,y+.24*sin(d*.4));
-  float lane=upPose.x+(1.-2.*reverseCab.x)*d;
+  float lane=upPose.x+(1.-2.*reverseCab.x)*d*(1.-2.*step(64.,upPose.w));
   float poles=1.-smoothstep(.05,.24,abs(mod(lane*.71+cam.x*.29,12.)-6.));
   reflected=mix(reflected,glassSky(.44),(.13+.46*skyBand)*(.97-.73*incidence))*(1.-.52*poles);
  }
@@ -13526,7 +13595,7 @@ function upRoof(t,j){
  return n===2||n===7?3:0
 }
 function drawUpCars(exhibit){
- for(const t of exhibit?[exhibit]:traffic){
+ for(const t of exhibit?[exhibit]:visibleTraffic()){
  if(!exhibit){
  if(t.p>x+409||t.p+t.cars*18<x-5)continue
  }
@@ -13536,10 +13605,10 @@ function drawUpCars(exhibit){
  gl.uniform4f(lookLoc,t.model,t.type,1,0)
  gl.drawArrays(gl.TRIANGLES,trackStart,trackCount)
  }else{
- const q=t.p+9+j*18
+ const q=t.p+9+(t.same?t.cars-1-j:j)*18
  if(q<x-11||q>x+409)continue
- const p=mapAt(q),axis=u=>inbound?oppositeAxis(u,t.type):upAxis(u,t.type)
- const a=axis(p-6),b=axis(p+6),dy=inbound?0:upHeight(p)-elevation(p)
+ const p=mapAt(q),axis=u=>t.same?sameAxis(u,t.type):inbound?oppositeAxis(u,t.type):upAxis(u,t.type)
+ const a=axis(p-6),b=axis(p+6),dy=t.same?128+(inbound?upHeight(p)-elevation(p):0):inbound?0:upHeight(p)-elevation(p)
  gl.uniform4f(poseLoc,p===0?.0001:p,(a+b)/2,(b-a)/12,dy)
  }
  if(t.model===29){gl.drawArrays(gl.TRIANGLES,...detMeshes[j]);continue}
@@ -14893,7 +14962,7 @@ function* buildPage(index){
  else gl.uniform4f(trainGateLoc,0,0,0,0)
  const gate=typeof doorState==='undefined'?0:doorState==='opening'?blend(doorTime,.4+gateLag,gateEnd):doorState==='open'?1:doorState==='boarding'?1-blend(doorTime,.52+gateLag,gateEnd):0
  if(gate!==oldGate){gl.uniform1f(gateLoc,gate);oldGate=gate;prev=-Infinity}
- if(!traffic.length&&prevCars===train.cars&&prev===x&&prevService===service&&prevFlash===phase&&!(x>=12866&&x<13040&&remaining>0))return true
+ if(!traffic.length&&!sameTrains.length&&prevCars===train.cars&&prev===x&&prevService===service&&prevFlash===phase&&!(x>=12866&&x<13040&&remaining>0))return true
  gl.uniform1f(branchLoc,-.5*remaining*remaining)
  prevFlash=phase;gl.uniform1f(flashLoc,phase)
  prevCars=train.cars;gl.uniform1f(shortLoc,freight()?8:train.cars);prevService=service;gl.uniform1f(svcLoc,service)
@@ -15687,10 +15756,10 @@ function paintScene(){
     for(const s of [-1,1])rect(X+s*7.7*z,y-6.43*z,.12*z,6.5*z,'#626566')
     rect(X-7.7*z,y-6.45*z,15.5*z,.15*z,'#5f656a')
    }
-   for(const car of traffic){
+   for(const car of visibleTraffic()){
     const d=car.p-dir*t
     if(d>0||d<=-18*car.cars||kam&&elevation(t)-upHeight(t)>3)continue
-    const cx=X+z*(airActive?airGap(t):northAxis(t)-oppositeAxis(t,car.type)),base=y-z*(elevation(t)-upHeight(t))
+    const cx=X+z*(car.same?sameOffset(t,car.type):airActive?airGap(t):northAxis(t)-oppositeAxis(t,car.type)),base=y-z*(elevation(t)-upHeight(t))
     rect(cx-1.38*z,base-3.86*z,2.76*z,3.55*z,'#c4c9cd')
     rect(cx-1.38*z,base-1.56*z,2.76*z,.55*z,'#b82231')
     if(-d%18>2&&-d%18<16)rect(cx-1.38*z,base-3.2*z,2.76*z,1.31*z,'#33495a')
@@ -16058,10 +16127,10 @@ const flatCabs=[];function paintFlat(){
  }c.restore()}
  drawFlatSpeed(i,z)
  drawFlatBoards(i,z,H)
- for(const t of traffic){
+ for(const t of visibleTraffic()){
  if(x< -648)continue
  if(i<t.p||i>=t.p+t.cars*18||i>7380&&i<8530)continue
- const lateral=upAxis(i,t.type)+5.3*spread(x)+(service?0:mainDown(i>=22254?i:x))
+ const lateral=t.same?sameOffset(i,t.type):upAxis(i,t.type)+5.3*spread(x)+(service?0:mainDown(i>=22254?i:x))
  const side=M+(lateral-1.37)*z
  const paint=t.model===6?"#c90c1c":t.model===24||t.model===25?"#c90c21":t.model===23||(t.model===28||t.model===27)?"#cc1526":t.model===22?"#bd1124":t.model===20||t.model===21?"#0063c7":t.model>=13?"#a7adb5":t.model===12?"#e8e5df":t.model===11?"#9fa6ad":t.model===10?"#e0e3ea":t.model===9?'#c4c9cc':t.model===7?'#cccdd1':t.model===3?'#ebad0c':'#bc1621'
  rect(side,H-1.35*z,2.74*z,3.58*z,paint)
@@ -16140,6 +16209,7 @@ function freezeTimetable(epoch=gameNow()){
  if(freight()){lastTiming=null;timetable.clear();return}
  lastTiming=null
  timetable.clear()
+ const waits=service?[]:planPasses()
  let planned=epoch
  for(let j=startIndex;j<stops.length-1;j++){
   const origin=stops[j],end=stops[j+1]
@@ -16149,7 +16219,7 @@ function freezeTimetable(epoch=gameNow()){
   }
   planned+=schedulesByStop[j]
   timetable.set(end,Math.round(planned))
-  planned+=openDwell
+  planned+=waits.find(r=>r.stop===end)?.wait??openDwell
  }
 }
 freezeTimetable()

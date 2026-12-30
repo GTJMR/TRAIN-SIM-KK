@@ -4690,10 +4690,11 @@ function advanceTraffic(dt){
  }
 }
 
-function createScene(){
+function createScene(allowMaps=true){
  const layer=document.createElement('canvas')
  const gl=layer.getContext('webgl',{alpha:true,antialias:true})
  if(!gl)return null
+ const advancedLight=allowMaps&&gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS)>=10
  const program=gl.createProgram()
  function shader(type,src){
  const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh)
@@ -4701,6 +4702,9 @@ function createScene(){
  gl.attachShader(program,sh)
  }
  shader(gl.VERTEX_SHADER,`
+ uniform highp vec4 solar;
+ uniform highp float lightPass;
+ varying highp vec3 lightPoint;
  uniform highp vec4 orbit; attribute vec3 pos,col; uniform highp float plate34; uniform float branchX;
  uniform highp vec4 reverseCab; uniform vec4 cam; uniform highp float svc,carCount,platformOpen;uniform highp vec4 downGate,gateTrain; uniform highp vec4 upPose,upLook;
  varying highp vec3 tint,world; varying highp float screenPart;
@@ -4863,7 +4867,8 @@ function createScene(){
  return svc>.5?-5.3*(smoothstep(2454.,2604.,p)-smoothstep(2712.,2862.,p)):localShift(p);
  }
  void main(){
- world=pos;tint=col;screenPart=0.;
+ world=pos;tint=col;screenPart=0.;lightPoint=pos;
+ if(upPose.x!=0.)lightPoint=vec3(upPose.y+pos.x,pos.y+upPose.w,upPose.x+pos.z*(1.-2.*reverseCab.x));
  if(upPose.x!=0.){
  float t=upPose.x;
  vec3 pose=trackPose(t);float yaw=cam.x>=(svc==1.?40512.:40900.)?0.:heading(cam.x),h=yaw+reverseCab.x*3.14159265+atan((cabShift(cam.x+1.)-cabShift(cam.x-1.))*.5),q=pose.z;
@@ -4939,6 +4944,11 @@ function createScene(){
  if(svc>.5&&(flag==1.||(flag==2.&&!(abs(pos.z)<.5||abs(pos.z-22200.)<1.||abs(pos.z-30800.)<1.||abs(pos.z-39500.)<1.||abs(pos.z-40900.)<1.||(svc==1.&&(abs(pos.z-42200.)<1.||abs(pos.z-45000.)<1.||abs(pos.z-46800.)<1.))||abs(pos.z-49900.)<1.||abs(pos.z-52300.)<1.||abs(pos.z-53100.)<1.||abs(pos.z-54000.)<1.||abs(pos.z-56800.)<1.||abs(pos.z-59500.)<1.||abs(pos.z-60800.)<1.||abs(pos.z-62000.)<1.||abs(pos.z-63500.)<1.||abs(pos.z-65700.)<1.||(svc>1.5&&svc<2.5&&(abs(pos.z-42800.)<1.||abs(pos.z-49200.)<1.))||(svc<1.5&&(abs(pos.z-34300.)<1.||abs(pos.z-37400.)<1.))||(svc<1.5&&(abs(pos.z-24800.)<1.||abs(pos.z-27700.)<1.||abs(pos.z-29100.)<1.))||(svc<1.5&&abs(pos.z-20500.)<1.)||(pos.z>7999.&&pos.z<8001.)||(pos.z>11799.&&pos.z<11801.)||(svc<2.5&&abs(pos.z-20000.)<1.)||(svc<1.5&&abs(pos.z-15300.)<1.)||(svc<2.5&&(abs(pos.z-2200.)<1.||abs(pos.z-5700.)<1.))||(svc<1.5&&abs(pos.z-3500.)<1.))))){
  gl_Position=vec4(2.,2.,2.,1.);return;
  }
+ if(lightPass==1.){
+  vec2 plane=pos.xz-vec2(0.,solar.x)-pos.y*solar.yz;
+  gl_Position=vec4(plane/vec2(32.,64.),1.-(pos.y+24.)/64.,1.);
+  return;
+ }
  if(pos.y>900.){
   tint.r=0.;tint.b=reverseCab.x*3.14159265+heading(min(cam.x,svc==1.&&cam.x>=40512.?40476.:40900.))+cabAlignment.y+atan((cabShift(cam.x+1.)-cabShift(cam.x-1.))*.5);
   tint.y=cameraGrade;
@@ -4981,10 +4991,12 @@ function createScene(){
  vec2 delta=(pos.xy-vec2(-2.29,centre))*(clamp(z*.027,1.,4.)-1.);
  a+=delta.x;b+=delta.y;
  }
+ // Project a virtual view reflected around the rail bed into the lower part of the windscreen.
+ if(lightPass==2.)b=(-b-5.28+.4872*z/cam.z)/.58;
  gl_Position=vec4(a*cam.y,b*cam.z+.16*z,z*1.0006-.30,z);
  }`)
  const facadeAA=gl.getExtension('OES_standard_derivatives')?'#extension GL_OES_standard_derivatives : enable\n#define SITE_AA 1\n':''
- shader(gl.FRAGMENT_SHADER,facadeAA+`precision highp float;
+ shader(gl.FRAGMENT_SHADER,facadeAA+(advancedLight?'#define LIGHT_MAPS 1\n':'')+`precision highp float;
 varying highp vec3 tint,world; varying highp float screenPart;
 uniform highp vec4 reverseCab; uniform vec4 cam; uniform highp float svc,carCount,platformOpen;uniform highp vec4 downGate,gateTrain; uniform highp vec4 upPose,upLook;
 uniform float daylight,flash,rain;
@@ -5004,6 +5016,54 @@ float fb(vec2 a){
  for(int i=0;i<5;i++){s+=noise(a)*w;a=mat2(1.8,1.1,-1.1,1.8)*a;w*=.49;}
  return s;
 }
+uniform vec4 solar,viewLight,passingLight,signalReflection;
+uniform highp float lightPass;
+varying highp vec3 lightPoint;
+#ifdef LIGHT_MAPS
+uniform highp sampler2D solarMap,mirrorMap;
+float visibility(vec2 u,float y){
+ vec2 h=texture2D(solarMap,u).rg;
+ float top=dot(h,vec2(128.,128./255.))-24.;
+ return smoothstep(-.22,.025,y-top);
+}
+#endif
+float sunShade(vec3 w,float d){
+#ifdef LIGHT_MAPS
+ if(solar.w>0.&&d<81.){
+  vec2 uv=(w.xz-vec2(0.,solar.x)-w.y*solar.yz)*vec2(.015625,.0078125)+.5;
+  vec2 stepUV=solar.w*vec2(1.,.5);
+  float edge=1.-smoothstep(.39,.495,max(abs(.5-uv.x),abs(.5-uv.y)));
+  vec2 st=uv/stepUV-.5,f=fract(st);
+  vec2 b=(floor(st)+.5)*stepUV;
+  float h=w.y+.055;
+  float v=mix(mix(visibility(b,h),visibility(b+vec2(stepUV.x,0.),h),f.x),
+              mix(visibility(b+vec2(0.,stepUV.y),h),visibility(b+stepUV,h),f.x),f.y);
+  return (1.-v)*edge*(1.-smoothstep(46.,80.,d));
+ }
+#endif
+ return 0.;
+}
+vec3 sunLight(vec3 c,float shadow){
+ vec3 lit=daylight<.5?vec3(1.14,1.038,.948):daylight<1.5?vec3(1.094,1.069,1.024):vec3(1.255,1.012,.827);
+ vec3 shade=daylight==2.?vec3(.565,.642,.79):vec3(.592,.676,.781);
+ return c*mix(lit,shade,shadow)+shadow*vec3(.012,.019,.032);
+}
+vec3 glassSky(float h){
+ if(daylight>2.5)return mix(vec3(.151,.188,.242),vec3(.027,.059,.124),h);
+ if(abs(rain)>.5)return mix(vec3(.66,.713,.78),vec3(.282,.349,.435),h);
+ if(daylight==2.)return mix(vec3(1.,.702,.441),vec3(.303,.46,.676),h);
+ return mix(daylight<.5?vec3(1.,.847,.72):vec3(.888,.955,1.),vec3(.163,.44,.75),h);
+}
+vec3 windowLight(vec3 base,vec3 pos,float dist){
+ float side=abs(pos.x-viewLight.z);
+ float f=1.-side/max(1.,length(vec2(side,dist)));
+ float u=(pos.z+(pos.z-cam.x)*.69)*.065;
+ float skyline=2.8+9.2*hash(vec2(floor(u),7.1));
+ float h=smoothstep(skyline-.55,skyline+.44,pos.y*1.6-1.4);
+ vec3 refl=mix(vec3(.115,.182,.227)+.094*step(.64,fract(u*6.)),glassSky(smoothstep(-4.,36.,pos.y)),h);
+ return mix(base,refl,.12+.39*f*f*f);
+}
+
 vec3 rainHorizon(){
  return daylight>2.5?vec3(.111,.143,.195):daylight>1.5?vec3(.57,.535,.55):daylight<.5?vec3(.68,.69,.71):vec3(.67,.727,.765);
 }
@@ -5213,6 +5273,22 @@ vec3 trainSign(vec2 q,float aspect,float tile,float row){
 }
 void main(){
  vec3 p=world;
+ if(lightPass==1.){
+  if(tint.r< -33.9||tint.r< -5.5&&tint.r> -6.5)discard;
+  if(tint.r< -6.7&&tint.r> -8.&&length(tint.gb-.5)>.456)discard;
+  float h=clamp((lightPoint.y+24.)/128.,0.,.99999)*255.;
+  gl_FragColor=vec4(floor(h)/255.,fract(h),0.,1.);return;
+ }
+ if(lightPass==2.){
+  if(lightPoint.y<cam.w+.31)discard;
+  vec3 c=clamp(tint,0.,1.);
+  if(tint.r<0.)c=tint.r> -8.&&tint.r< -6.75?vec3(.15,.245,.15):vec3(.43,.472,.52);
+  if(tint.g<-.95)c=vec3(.32,.399,.465);
+  if(daylight>2.5)c*=vec3(.21,.26,.36);
+  if(tint.r>.9&&tint.g>.86&&tint.b>.76&&p.y>cam.w+2.4)c=vec3(1.,.86,.66);
+  if(tint.r>3.5)c=tint.r<4.5?vec3(1.,.04,.02):tint.r<5.5?vec3(1.,.65,.05):vec3(.03,1.,.56);
+  gl_FragColor=vec4(c,1.);return;
+ }
  if(upPose.x!=0.){
  if(upLook.x==29.){gl_FragColor=vec4(tint,1.);return;}
  const vec3 classicRed=vec3(.79,.048,.108);
@@ -5657,6 +5733,12 @@ void main(){
  float frame=step(.89,fract(d*.29+cam.x*.012));
  vec3 reflected=mix(vec3(.037,.047,.052),vec3(.36,.39,.395),smoothstep(2.18,3.78,y));
  reflected+=vec3(.08,.073,.051)*streak-.061*frame+.041*smoothstep(.62,.89,sin(d*.78+y*2.3+cam.x*.025));
+ if(orbit.z==0.){
+  float skyBand=smoothstep(2.05,3.63,y+.24*sin(d*.4));
+  float lane=upPose.x+(1.-2.*reverseCab.x)*d;
+  float poles=1.-smoothstep(.05,.24,abs(mod(lane*.71+cam.x*.29,12.)-6.));
+  reflected=mix(reflected,glassSky(.44),(.13+.46*skyBand)*(.97-.73*incidence))*(1.-.52*poles);
+ }
  reflected*=1.-night*.73;
  if(limited)reflected+=vec3(.035,.016,.006)+.083*step(.976,fract(d*1.2));
  if(stainless)reflected=reflected*vec3(.87,1.,.96)+vec3(.049,.084,.063);
@@ -5969,9 +6051,19 @@ void main(){
  if(flyer&&upLook.z==2.&&uv.y>.487&&uv.y<.544&&abs(uv.x-.513)<.108)color*=.15;
  bool joined700=(seven&&plate34==1.)||coupled24;
  if(retro){if(upLook.z==0.)color+=vec3(.21,.109,.026)*exp(-length(vec2(p.x,height-3.895))*9.);}
- else if(upLook.z==0.&&!joined700&&!(ciel&&(plate34==4.&&upLook.y>0.)))color+=vec3(1.,.83,.51)*(.75+night)*exp(-glow*(batch23?59.:33.));
+ else if(upLook.z==0.&&!joined700&&!(ciel&&(plate34==4.&&upLook.y>0.))){
+  float optical=night*min(.022,abs(upPose.x-cam.x)/max(1.,pixelFocal)*.16);
+  float core=exp(-max(0.,glow-optical)*(batch23?59.:33.));
+  vec3 lightColor=batch23||ks31?vec3(1.,.964,.86):vec3(1.,.825,.54);
+  color+=lightColor*((.82+night*2.35)*core+.38*night*exp(-glow*12.));
+ }
  else if(glow<.04)color*=.23;
  if(!b22&&!b24&&upLook.z==2.&&!joined700&&!(ciel&&plate34==3.)&&distance(vec2(abs(uv.x-.5),uv.y),(twoK?vec2(.414,.506):batch18?vec2(.31,.676):b24?vec2(.307,.662):batch23?vec2(.331,.678):flyer?vec2(.353,.092):ks31?vec2(.344,.58):ks30?vec2(.346,.617):keisei?vec2(.416,.634):metro53?vec2(.425,.514):toei?vec2(.373,.668):seven?vec2(.357,.606):retro?vec2(.387,.594):oldK?vec2(.366,.623):limited?vec2(.366,.686):vec2(.344,.69)))<.021)color=vec3(1.,.06,.02);
+ }
+ if(orbit.z==0.){
+  float dist=abs(lightPoint.z-cam.x);
+  if(solar.w>0.)color=mix(color,sunLight(color,sunShade(lightPoint,dist)),.86);
+ 
  }
  float haze=smoothstep(62.,427.,((upPose.x-cam.x)*(1.-2.*reverseCab.x)));
  gl_FragColor=vec4(mix(color,night>.5?vec3(.066,.085,.129):vec3(.73,.79,.83),haze*.78),1.);return;
@@ -6047,6 +6139,7 @@ void main(){
     glass=mix(glass,curtain,.34*smoothstep(.27,.71,room)*(1.-office));
     glass*=.93+.07*reflected;
    }
+   glass=windowLight(glass,p,dist);
    glass*=mix(vec3(.79,.944,1.05),vec3(1.11,.96,.887),hue*.2);
    glass+=vec3(.3,.34,.36)*smoothstep(.38,.87,reflected);
    glass*=.8+.24*smoothstep(.1,.4,1.-f.y);
@@ -6106,6 +6199,7 @@ void main(){
    float grain=(1.-smoothstep(.018,.115,stepSize))*(noise(stone*vec2(15.,3.))-.5);
    rgb*=.938+.091*noise(stone*vec2(.83,.67))+.099*grain;
   }
+  if(solar.w>0.)rgb=sunLight(rgb,sunShade(lightPoint,dist));
   vec3 mist=vec3(.765,.851,.926);
   if(daylight<.5){rgb*=vec3(1.07,1.,.93);mist=vec3(.955,.876,.82);}
   if(daylight>1.5){rgb*=vec3(1.038,.907,.794);mist=vec3(.92,.783,.684);}
@@ -6392,7 +6486,7 @@ void main(){
  shade=max(shade,.61*(1.-smoothstep(.04,.1,abs(pole-.41))));
  if(p.z>=11946.&&p.z<66366.)shade*=1.-smoothstep(.11,.52,z*z/(max(1.,pixelFocal)*2.64));
  if(p.x< -1.54&&((p.z>=-174.&&p.z<42.)||(p.z>588.&&p.z<703.)||(p.z>1236.&&p.z<1436.)||(p.z>2034.&&p.z<2250.)||(p.z>3366.&&p.z<3510.)||(p.z>4692.&&p.z<4806.)||(p.z>6390.&&p.z<6504.)||(p.z>7092.&&p.z<7206.)))shade=max(shade,.66);
- color*=mix(vec3(1.,.955,.89),vec3(.53,.62,.74),shade);
+ color*=mix(vec3(1.,.955,.89),vec3(.53,.62,.74),shade*(solar.w>0.?.12:abs(rain)>.5?.25:1.));
  }
  float t=p.z;
  bool kk=t>=11616.&&t<11838.;
@@ -6539,6 +6633,7 @@ void main(){
  if(design==4.)glass*=vec3(.63,.73,.85);
  if(design==7.||design==3.)glass*=vec3(1.,.855,.745);
  if(p.y<skyline)glass*=.62+.19*step(.44,fract(refl*6.))*step(.36,fract(p.y*.71));
+ glass=windowLight(glass,p,z);
  glass*=.68+.49*rnd+.13*noise(uv*vec2(.53,2.));
  if(apt&&abs(q.x-.5)>.32*hash(id+5.))glass=mix(glass,vec3(.73,.68,.59),.41+.07*cos(86.*q.x)*nearby);
  if(!apt&&q.y>.4+.47*rnd)glass=mix(glass,vec3(.63,.65,.63),.48+.09*cos(q.y*123.)*nearby);
@@ -6632,8 +6727,41 @@ void main(){
   float brace=abs(mod(p.z-1.23*p.x+6.,12.)-6.);
   float shade=max(1.-smoothstep(.12,.39,web),.64*(1.-smoothstep(.085,.31,brace)));
   if(steelRail&&p.y<.26)color*=vec3(1.29,.94,.78);
-  color*=1.-.37*shade*jointAA*(daylight>2.5?0.:1.);
+  color*=1.-.37*shade*jointAA*(daylight>2.5||solar.w>0.?0.:1.);
  }
+ float shadow=sunShade(lightPoint,z);
+ float dir=1.-2.*reverseCab.x;
+ float deckY=lightPoint.y-cam.w;
+ float nearBed=1.-smoothstep(.28,.68,abs(deckY));
+ float trainGlow=0.;
+ if(passingLight.z>0.&&abs(passingLight.w)<1.5&&nearBed>0.){
+  vec2 q=vec2(lightPoint.x-passingLight.y,(p.z-passingLight.x)*dir);
+  float contact=(1.-smoothstep(1.14,2.24,abs(q.x)))*smoothstep(-.86,.21,q.y)*(1.-smoothstep(passingLight.z-.21,passingLight.z+.86,q.y));
+  vec2 h=q+vec2(solar.y,solar.z*dir)*2.;
+  float side=1.4+1.8*abs(solar.y);
+  float carShade=(1.-smoothstep(side-.18,side+.18,abs(h.x)))*smoothstep(-.52,.12,h.y)*(1.-smoothstep(passingLight.z-.12,passingLight.z+.52,h.y));
+  shadow=max(shadow,carShade*nearBed);
+  color*=1.-contact*nearBed*.48;
+  trainGlow=(1.-smoothstep(1.1,4.+.095*abs(q.y),abs(q.x)))*exp(-.048*abs(q.y))*smoothstep(-.3,.2,-q.y);
+ }
+ if(solar.w>0.){
+  float shade=shadow*(platform?.72:1.);
+  color=sunLight(color,shade);
+ }
+ if(steelRail&&tint.b>.264&&z<112.){
+  float crown=1.-smoothstep(.015,.037,abs(tint.g-.1));
+  float light=1.-shadow;
+  float fleck=exp(-abs(tint.g-.102-.016*sin(p.z*.091))*125.);
+  vec3 gleam=glassSky(.18+.4*smoothstep(.5,40.,z));
+  color=mix(color,gleam,(.17+.22*fleck)*crown*light);
+  if(solar.w>0.)color+=vec3(1.,.835,.57)*(.095+.24*fleck)*light*crown;
+ }
+ if(daylight>2.5&&trainGlow>0.){
+  float spill=trainGlow*nearBed;
+  if(steelRail&&tint.b>.261)color+=vec3(.92,.79,.53)*spill;
+  color+=vec3(.53,.42,.28)*spill;
+ }
+
  vec3 surfaceRGB=color;
  if(daylight>2.5){
  float axis=0.;
@@ -6644,7 +6772,10 @@ void main(){
  if(reverseCab.x>.5)axis=reverseCab.w;
  float beam=(1.-smoothstep(16.,122.,z))*(1.-smoothstep(1.1,3.6+.04*z,abs(p.x-axis)))*(1.-smoothstep(.65,3.1,p.y));
  float pool=platform&&p.y<6.&&p.y>-.35&&p.x>(t>7812.?-17.:-7.3)&&p.x<(t>19188.?20.:kk?24.:t>5556.&&t<5748.?20.:11.)?.62+.09*cos(t*1.0472):0.;
- color*=vec3(.135,.183,.302)+vec3(.82,.84,.79)*max(beam,pool);
+ float lamps=platform?exp(-.66*abs(mod(t,6.)-3.))*(1.-smoothstep(1.6,5.6,abs(edge-.7))):0.;
+ color*=vec3(.169,.228,.329)+vec3(.85,.848,.79)*max(beam,pool);
+ color+=lamps*vec3(.26,.22,.16)*(.13+surfaceRGB);
+ if(steelRail&&tint.b>.263)color+=vec3(.28,.212,.146)*lamps;
  if(steelRail&&tint.b>.267)color+=vec3(.18,.22,.26)*(.55+beam);
  if(platform&&p.y>4.3&&p.y<5.&&tint.r>.91&&tint.g>.9)color=vec3(1.,1.,.94);
  if(distance(tint,vec3(.251,.365,.439)*.8)<.006||distance(tint,vec3(.278,.384,.451))<.006||distance(tint,vec3(.278,.384,.451)*.59)<.006){
@@ -6686,6 +6817,8 @@ void main(){
   shaded=mix(vec3(.008,.011,.017),shaded,reach);
   bool bulb=tint.r>.92&&tint.g>.92&&tint.b>.87&&p.y>2.5;
   if(bulb)shaded=vec3(.95,.93,.82)*(.22+.75*reach);
+  if(steelRail&&tint.b>.261)shaded+=vec3(.36,.293,.214)*reach*exp(-.36*dz);
+  if(p.y<.19)shaded+=surfaceRGB*vec3(.15,.121,.082)*reach*exp(-.44*dz);
   float shade=.46+.54*smoothstep(0.,daylight>2.5?5.:24.,depthInRock);
   color=mix(color,shaded,shade);
  }
@@ -6704,6 +6837,36 @@ void main(){
    damp+=rainHorizon()*(.034+.14*smoothstep(.42,.85,sheen))*smoothstep(1.,23.,z);
    if(steelRail&&tint.b>.26)damp=mix(damp,vec3(.74,.825,.89),.53);
   }
+#ifdef LIGHT_MAPS
+  if(viewLight.w>.5&&z<90.&&nearBed>.01){
+ 
+   float metal=steelRail?smoothstep(.248,.269,tint.b):0.;
+   float streak=noise(p.xz*vec2(5.5,.56));
+   float pool=smoothstep(.27,.81,noise(p.xz*vec2(1.35,.54))*.73+streak*.27);
+   vec2 uv=gl_FragCoord.xy*viewLight.xy;
+   uv.y=(uv.y-.5*deckY*cam.z*gl_FragCoord.w)/.58;
+   uv+=vec2(streak-.5,noise(p.xz*3.2)-.5)*mix(vec2(.009,.067),vec2(.001,.002),metal);
+   vec4 spec=texture2D(mirrorMap,uv);
+   vec3 image=spec.rgb+rainHorizon()*(1.-spec.a);
+   float fresnel=smoothstep(2.,22.,z);
+   float rough=.058+.14*pool+.082*streak;
+   if(roadZone)rough+=.16;
+   float amount=mix(rough,.56,metal)*(.52+.48*fresnel)*nearBed*(1.-smoothstep(44.,90.,z));
+   damp=mix(damp,image,amount);
+   float crossBeam=abs(abs(lightPoint.x-passingLight.y)-1.);
+   float specular=exp(-3.7*crossBeam)*smoothstep(.22,.66,streak);
+   damp+=vec3(1.,.841,.568)*trainGlow*(.047+.17*pool+.55*metal+.55*specular)*nearBed;
+   if(signalReflection.w>.5){
+    vec2 lampPos=mix(vec2(viewLight.z,cam.x),signalReflection.yx,2.64/(6.46+.50*signalReflection.z));
+    vec2 offset=abs(lightPoint.xz-lampPos);
+    float patch=exp(-3.24*offset.x-.27*offset.y)*smoothstep(.19,.69,streak)*nearBed;
+    vec3 hue=signalReflection.z<.5?vec3(1.,.046,.015):signalReflection.z<1.5?vec3(1.,.58,.09):vec3(.06,1.,.65);
+    damp+=hue*patch*(.056+.19*step(2.5,daylight))*(.47+.75*pool+metal);
+   }
+   if(daylight>2.5&&platform)damp+=vec3(.47,.396,.26)*exp(-.62*abs(mod(p.z,6.)-3.))*(.12+.43*pool+.45*metal);
+  }
+#endif
+
   if(platform&&p.y>1.36&&p.y<1.45)damp+=.08*rainHorizon()*noise(p.xz*vec2(3.,.65));
   float mist=1.-exp(-max(z-9.,0.)*(daylight>2.5?.004:.007)*(1.-.56*haze));
   if(rain>1.5){
@@ -13732,6 +13895,88 @@ function drawUpCars(exhibit){
  data=[];pages.set(index,page)
  return page
  }
+ // Sun visibility in route coordinates, updated in grid-aligned increments.
+ const lightLoc=name=>gl.getUniformLocation(program,name)
+ const sun4=lightLoc('solar'),modeLoc=lightLoc('lightPass'),eyeLoc=lightLoc('viewLight'),meetLoc=lightLoc('passingLight')
+ const signalReflection=lightLoc('signalReflection')
+ const shadowUnit=lightLoc('solarMap'),wetUnit=lightLoc('mirrorMap')
+ let sunBuffer=null,mirrorBuffer=null,sunKey='',wetKey=''
+ function lightBuffer(w,h,filter){
+  const tex=gl.createTexture(),fb=gl.createFramebuffer(),depth=gl.createRenderbuffer()
+  if(!tex||!fb||!depth)return false
+  gl.activeTexture(gl.TEXTURE0+8)
+  gl.bindTexture(gl.TEXTURE_2D,tex)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null)
+  for(const a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,a,gl.CLAMP_TO_EDGE)
+  for(const a of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,a,filter)
+  gl.bindRenderbuffer(gl.RENDERBUFFER,depth)
+  gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT16,w,h)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,fb)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0)
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth)
+  const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.bindRenderbuffer(gl.RENDERBUFFER,null)
+  gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0)
+  if(!ok){gl.deleteTexture(tex);gl.deleteFramebuffer(fb);gl.deleteRenderbuffer(depth);return false}
+  return {tex,fb,w,h}
+ }
+ function lightPass(buffer,mode,a,b){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer.fb)
+  gl.viewport(0,0,buffer.w,buffer.h)
+  gl.uniform1f(modeLoc,mode)
+  gl.clearColor(0,0,0,0)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  const start=Math.max(-288,Math.floor(a/6)),end=Math.min(11060,Math.ceil(b/6))
+  for(let i=Math.floor(start/10);i<=Math.floor((end-1)/10);i++){
+   const page=loadPage(i),first=page.offsets[Math.max(0,start-i*10)]
+   bindPage(page.buf)
+   gl.drawArrays(gl.TRIANGLES,first,page.offsets[Math.min(10,end-i*10)]-first)
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  gl.viewport(0,0,layer.width,layer.height)
+  gl.uniform1f(modeLoc,0)
+ }
+ function sceneLight(at){
+  const dir=inbound?-1:1
+  const anchor=Math.floor(at/24)*24+12+dir*32
+  const sx=[-1.52,.64,1.78,.1][scenery],sz=[.82,.48,1.06,.1][scenery]
+  const sunny=advancedLight&&weather===0&&scenery<3
+  const wet=advancedLight&&(weather===1||weather===3||weather===6)&&at> -690&&!inBore(at)
+  if(sunny&&sunBuffer===null){
+   const size=video[2]<.8||video[1]<.6?512:1024
+   sunBuffer=lightBuffer(size,size*2,gl.NEAREST)
+  }
+  if(wet&&mirrorBuffer===null)mirrorBuffer=lightBuffer(448,224,gl.LINEAR)
+  const direct=sunny&&sunBuffer,mirror=wet&&mirrorBuffer
+  gl.uniform4f(sun4,anchor,sx,sz,direct?1/sunBuffer.w:0)
+  const axis=inbound?northAxis(at):oppositeAxis(at,service)
+  gl.uniform4f(eyeLoc,1/layer.width,1/layer.height,axis,mirror?1:0)
+  const next=(inbound?northSignals:routeSignals()).find(([z])=>(z-at)*dir>0&&(z-at)*dir<110)
+  if(next){
+   const [p,aspect]=next
+   gl.uniform4f(signalReflection,p,inbound?northRaw(p)+2.29:-2.29,aspect,1)
+  }else gl.uniform4f(signalReflection,0,0,0,0)
+  const car=traffic.find(t=>t.p<x+115&&t.p+t.cars*18>x-16)
+  if(car){
+   const z=mapAt(car.p),p=mapAt(Math.max(x,car.p))
+   gl.uniform4f(meetLoc,z,inbound?oppositeAxis(p,car.type):upAxis(p,car.type),18*car.cars,upHeight(p)-elevation(p))
+  }else gl.uniform4f(meetLoc,0,0,0,0)
+  if(!advancedLight)return
+  // Disconnect samplers before writing into their attachments.
+  gl.uniform1i(shadowUnit,0);gl.uniform1i(wetUnit,0)
+  if(direct){
+   const key=meshKey+':'+loadedDensity+':'+scenery+':'+anchor
+   if(key!==sunKey){lightPass(sunBuffer,1,anchor-64,anchor+102);sunKey=key}
+   gl.activeTexture(gl.TEXTURE0+8);gl.bindTexture(gl.TEXTURE_2D,sunBuffer.tex);gl.uniform1i(shadowUnit,8)
+  }
+  if(mirror){
+   const key=meshKey+':'+loadedDensity+':'+scenery+':'+at+':'+layer.width+':'+layer.height
+   if(key!==wetKey){lightPass(mirrorBuffer,2,inbound?at-108:at-6,inbound?at+6:at+108);wetKey=key}
+   gl.activeTexture(gl.TEXTURE0+9);gl.bindTexture(gl.TEXTURE_2D,mirrorBuffer.tex);gl.uniform1i(wetUnit,9)
+  }
+  gl.activeTexture(gl.TEXTURE0)
+ }
+
  function drawWorld(x){
  const first=inbound?Math.max(-288,Math.floor(x/6)-66):Math.max(-201,Math.floor(x/6)+1)
  const end=inbound?Math.floor(x/6)+4:Math.min(11060,first+68)
@@ -13757,6 +14002,7 @@ function drawUpCars(exhibit){
  const x=mapX()
  if(gl.isContextLost()){layer.hidden=true;return false}
  if(gallery){
+  gl.uniform4f(sun4,0,0,0,0)
   gl.uniform4f(reverseLoc,0,0,0,0)
   const {canvas,angle,pitch,dist,focus,model,cars}=gallery
   if(!upMesh?.length)rebuildScene()
@@ -13836,13 +14082,17 @@ function drawUpCars(exhibit){
   gl.uniform4fv(bendLoc,bendData)
  }
  gl.uniform4f(cam,x,2*F/w,2*F/h,inbound?upHeight(x)-elevation(x):0)
+ sceneLight(x)
  drawWorld(x)
  drawUpCars()
  return true
  }
 }
 let render3D=null
-try{render3D=createScene()}catch(error){console.warn(error)}
+try{render3D=createScene()}catch(error){
+ console.warn(error)
+ try{render3D=createScene(false)}catch(fallbackError){console.warn(fallbackError)}
+}
 // Windshield effects use a separate transparent surface below all HUD elements.
 // Independent visual clock and acoustic travel time, scoped to the squall.
 const lightning={wait:4,age:2,light:0,side:0,seed:0,range:0,cloud:false,echo:0}

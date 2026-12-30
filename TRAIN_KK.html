@@ -1897,28 +1897,36 @@ const airOrigins=[[0,0],[0,0],[0,0],[0,0]]
 const airNames=[['京急蒲田','Keikyu Kamata'],['糀谷','Kojiya'],['大鳥居','Otorii'],['穴守稲荷','Anamori-inari'],['天空橋','Tenkubashi'],['羽田空港第3ターミナル','Haneda Airport Terminal 3'],['羽田空港第1・第2ターミナル','Haneda Airport Terminal 1・2']]
 const airCenters=[600,1500,2802,3498,4200,5400,7098]
 const airBores=[[2394,3114],[3852,7470]]
-const airArcs=[[714,936,-170],[966,1110,405],[1200,1338,-570],[1656,1896,1350],[1986,2208,-1060],[2496,2652,580],[2940,3090,-520],[3192,3342,750],[3642,3858,405],[3900,4056,-690],[4344,4740,-480],[4812,5142,870],[5550,5862,460],[5928,6252,-610],[6384,6600,-930],[6666,6852,810]]
-const airGrades=[[900,1332,-5],[1644,2592,-21],[2922,3378,8],[3606,4068,-10],[4404,4884,-7],[5586,6114,5],[6216,6840,-4]]
+const airArcs=[[702,906,-151],[930,1020,720],[1656,1896,1350],[1986,2208,-1060],[2496,2652,580],[2940,3090,-520],[3192,3342,750],[3642,3858,405],[3900,4056,-690],[4344,4740,-480],[4812,5142,870],[5550,5862,460],[5928,6252,-610],[6384,6600,-930],[6666,6852,810]]
+const airGrades=[[954,1194,-5],[1644,2592,-21],[2922,3378,8],[3606,4068,-10],[4404,4884,-7],[5586,6114,5],[6216,6840,-4]]
 const airLow=()=>airRoute===2?!inbound:inbound
 const airLift=()=>airLow()? -8.37:0
 function airHeight(p,drive=false){
  let y=18.12
  const add=(delta,lo,hi)=>{y+=delta*blend(p,lo,hi)*(drive&&(inbound?delta<0:delta>0)?uphillFactor:1)}
- add(airLift(),0,1);add(-airLift(),912,1356)
+ add(airLift(),0,1);add(-airLift(),954,1194)
  for(const [a,b,d] of airGrades)add(d,a,b)
  return y
 }
-const airGap=p=>3.75+9*(1-blend(p,858,1326))+6.9*(blend(p,4956,5274)-blend(p,5526,5796))+7.85*blend(p,6744,6990)
-const airUp=p=>airGap(p)-(inbound?12.75*(1-blend(p,858,1326)):0)
-const airDown=p=>airUp(p)-airGap(p)
-const airAxis=p=>inbound?airUp(p):airDown(p)
+const airGap=p=>3.75+3.15*(1-blend(p,1080,1200))+6.9*(blend(p,4956,5274)-blend(p,5526,5796))+7.85*blend(p,6744,6990)
+// The two levels are superposed at the bend. The upper track fans out to the left.
+const upperRail=p=>-3.45*blend(p,894,1068)*(1-blend(p,1092,1200))
+const lowerRail=p=>upperRail(p)+airGap(p)*blend(p,894,1068)
+function airAxis(p){
+ const across=airRoute===2?blend(p,1212,1296):0
+ return (airLow()?lowerRail(p):upperRail(p))+(airLow()?-1:1)*airGap(p)*across
+}
+const airUp=p=>inbound?airAxis(p):airAxis(p)+airGap(p)
+const airDown=p=>inbound?airAxis(p)-airGap(p):airAxis(p)
 const airCab=airAxis
 const airSide=p=>p<800?(inbound?-1:1):p>5100?1:-1
 const airNotice=()=>document.getElementById('airNotice')
 function formWorking(){
  const k=serviceStops.findIndex(a=>a[0]==='京急蒲田')
  const fromAir=airRoute===1?inbound:!inbound
- const whole={names:serviceStops,points:stops}
+ const points=stops.slice()
+ points[k]=(inbound?-7920:7920)+9*train.cars
+ const whole={names:serviceStops,points}
  const cut=(a,b)=>({air:false,up:inbound,names:whole.names.slice(a,b),points:whole.points.slice(a,b)})
  const branch={air:true,up:fromAir,names:airNames.slice(),points:airCenters.map(c=>(fromAir?-c:c)+train.cars*9)}
  if(fromAir){branch.names.reverse();branch.points.reverse()}
@@ -1937,9 +1945,11 @@ function useLeg(leg,idx){
  if(airActive){
   airLimits=inbound?[[-7600,45],[-6870,85],[-5640,75],[-5088,85],[-4794,65],[-3948,60],[-3330,75],[-2790,85],[-1602,65],[-1164,45],[-984,35]]:
    [[0,35],[978,45],[1140,65],[1602,85],[2700,75],[3330,60],[3948,65],[4794,85],[5088,75],[5652,85],[6522,60],[6750,45]]
-  airJoints=[698,723,1120,1178,1246,1304,3240,3282,6624,6666,6708,6750].flatMap(p=>[mapAt(p),mapAt(p+2.45)]).sort((a,b)=>a-b)
-  airSignals=(inbound?[6975,6561,6105,5625,5283,4845,4455,4083,3711,3381,3057,2679,2277,1911,1383,1113,933,729,477]:[705,957,1263,1617,2013,2427,2637,2919,3273,3615,4011,4317,4683,5019,5517,5901,6309,6603,6861,7203]).map((p,j,a)=>[p,j===a.length-1?(inbound&&airRoute===1?2:0):j===a.length-2?1:2,2])
+  airJoints=[704,723,1214,1237,1269,1293,3240,3282,6624,6666,6708,6750].flatMap(p=>[mapAt(p),mapAt(p+2.45)]).sort((a,b)=>a-b)
+  airSignals=(inbound?[6975,6561,6105,5625,5283,4845,4455,4083,3711,3381,3057,2679,2277,1911,1383,1113,933,729,477]:[693,957,1323,1617,2013,2427,2637,2919,3273,3615,4011,4317,4683,5019,5517,5901,6309,6603,6861,7203]).map((p,j,a)=>[p,j===a.length-1?(inbound&&airRoute===1?2:0):j===a.length-2?1:2,2])
  }else{
+  airJoints=(inbound?northJoints:pointJoints).filter(p=>Math.abs(p)<7800||Math.abs(p)>8300)
+  airJoints.push(...[8024,8026.45,8043,8045.45].map(mapAt));airJoints.sort((a,b)=>a-b)
   const bounds=inbound?[-8400,-7590]:[7590,8400]
   airLimits=[...(inbound?northLimits:commonLimits),[bounds[0],45],[bounds[1],110]].sort((a,b)=>a[0]-b[0])
  }
@@ -1955,12 +1965,14 @@ function beginWorking(){
 function connectKamata(){
  const scheduledBoarding=(timetable.get(L)??gameNow())+openDwell
  cancelHold();resetLimitDisplay();clearRecovery()
+ const miss=x-L
+ if(airRoute===1&&!airActive)flightRun.mainTraffic=traffic.filter(t=>t.p+t.cars*18>=x-6&&t.p<x+420).map(t=>({...t}))
  flightRun.second=true
  useLeg(working.second,0)
- x=stops[0];v=n=0;arrivalStamp=null;clockStamp=-1;departureHold=true;correctedFinal=false
+ x=stops[0]+(airRoute===2?-miss:miss);v=n=0;arrivalStamp=null;clockStamp=-1;departureHold=true;correctedFinal=false
  resetTraffic();freezeTimetable(scheduledBoarding);updateLeg();initDoors()
  const board=airNotice()
- board.textContent=airRoute===2?'京急蒲田　運転台交代　｜　'+(airActive?'羽田空港':'横浜・逗子・葉山')+'方面へ折り返します':'京急蒲田　｜　'+(airActive?'空港線　羽田空港':'京急本線　品川・泉岳寺')+'方面'
+ board.textContent=airRoute===2?'京急蒲田　'+(airActive?'1':'4')+'番線　運転台交代　｜　'+(airActive?'羽田空港':'横浜・逗子・葉山')+'方面へ折り返します':'京急蒲田　'+(airActive?'4':'1')+'番線　｜　'+(airActive?'空港線　羽田空港':'京急本線　品川・泉岳寺')+'方面'
  board.dataset.turn=airRoute===2?'yes':'no'
  board.hidden=false
 }
@@ -1970,7 +1982,11 @@ function leaveWorking(){
  airActive=false;inbound=working.menuUp
  startIndex=flightRun.idx;flightRun=null;chooseService(1,inbound)
 }
-const travelStops=()=>airActive?stops:inbound?northStops:allStops
+function travelStops(){
+ if(airActive)return stops
+ const a=inbound?northStops:allStops
+ return flightRun?a.map(p=>Math.abs(Math.abs(p)-7920)<150?(inbound?-7920:7920)+9*train.cars:p):a
+}
 const limitsForRun=()=>flightRun?airLimits:inbound?northLimits:service?commonLimits:localLimits
 const runOrigins=()=>airRoute?airOrigins[(airRoute-1)*2+Number(inbound)]:inbound?northOrigins:originByService
 function northAxis(p){
@@ -1983,11 +1999,106 @@ function northRaw(p){
  if(airActive)return airUp(p)
  return northAxis(p)-(relief(p)-southMain(p)-kSplit(p)-8*fork(p)+3.65*diverge(p)-5.3*spread(p))
 }
+// Platform edges in cab coordinates: +1 right, -1 left. Stations with
+// two loops use the island edge next to the selected track, not the station centre.
+const islandRight=new Set(['鮫洲','生麦','戸部','黄金町','県立大学','京急長沢','浦賀'])
+const loopRight=new Set(['平和島','京急川崎','神奈川新町','上大岡','金沢文庫','金沢八景','堀ノ内'])
+function platformHand(j,up=inbound,type=up&&onZushi()&&j===37?0:service){
+ if(j<0)return 1 // 泉岳寺
+ const name=stations[j]?.[0]
+ if(name==='京急蒲田')return (flightRun?1:-1)*(up?-1:1)
+ if(islandRight.has(name))return 1
+ if(loopRight.has(name))return !type?1:-1
+ if(up&&(name==='横浜'||name==='京急久里浜'||name==='逗子・葉山'))return 1
+ if(up&&!type&&(name==='京急鶴見'||name==='京急富岡'))return 1
+ return -1
+}
+function stopOffset(j,up=inbound,type=service){
+ const name=stations[j]?.[0]
+ // The down centre track at these two stations has a second edge at +1.59 m.
+ // Keep the whole diamond inside that edge, including the bezel.
+ const narrow=!up&&(name==='横浜'||name==='京急久里浜')
+ return -platformHand(j,up,type)*(narrow?1.30:1.78)
+}
 function northMarker(p){
- if(p< -1188)return -1.94
  const j=upCentres.findIndex(c=>Math.abs(c-train.cars*9-p)<1)
- const right=[4,10,18,24,25,27,44,48,50].includes(j)||!service&&[7,13,16,21,31,34,36,37,45].includes(j)
- return right?-1.94:1.86
+ return stopOffset(j,true)
+}
+function southMarkerAxis(p,type=service){
+ if(onUraga()&&p>=52314)return -9.6
+ if(p>=22254)return type?0:-loopWidth(p)
+ return type?mainDown(p):0
+}
+const airMarker=p=>-airSide(p)*1.78
+// Fixed infrastructure. Co-located stopping points share one support. The
+// two coordinate systems at Kamata refer to the same row of airport boards.
+const markerPlans=new Map()
+function markerPlan(){
+ const key=[service,inbound,airActive,airRoute].join('/')
+ if(markerPlans.has(key))return markerPlans.get(key)
+ const cells=new Map(),posts=[],dir=inbound?-1:1
+ function add(t,axis,offset,cars,line){
+  const i=6*Math.floor(t/6)
+  if(!cells.has(i))cells.set(i,[])
+  const group=cells.get(i),a=axis+dir*offset
+  let p=group.find(v=>v.t===t&&Math.abs(v.a-a)<.01)
+  if(!p){
+   p={t,a,axis,offset,line,plates:[]}
+   group.push(p);posts.push(p)
+  }
+  if(!p.plates.includes(cars))p.plates.push(cars)
+ }
+ for(const cars of [4,6,8]){
+  if(airActive){
+   for(const center of airCenters){
+    const t=center+dir*9*cars
+    add(t,airAxis(t),airMarker(t),cars,'air')
+   }
+   continue
+  }
+  for(let j=service?-1:0;j<allStops.length;j++){
+   const nominal=j<0?-1200:allStops[j]
+   const name=stations[j]?.[0]
+   // At Samezu the next 18 m would put a sign inside the turnout.
+   const berth=name==='鮫洲'?Math.min(cars,6):cars
+   const t=inbound?(j<0?-1269:upCentres[j])-9*berth:nominal-(cars===4&&j>0?train.carLength:0)
+   if(name==='京急蒲田'){
+    add(t,0,dir*1.78,cars,'main')
+    add(7920+dir*9*cars,-14,-dir*1.78,cars,'air')
+    continue
+   }
+   // Track centres before the shader's common alignment of all lines.
+   // At a bypass, only the platform track receives a board.
+   const dual=loopRight.has(name)||inbound&&name==='京急鶴見'
+   const onlyLoop=['鮫洲','生麦','南太田','逸見'].includes(name)||inbound&&name==='京急富岡'
+   const tracks=dual?[0,1]:onlyLoop?[0]:[1]
+   for(const type of tracks){
+    let axis
+    if(!inbound)axis=southMarkerAxis(t,type)
+    else if(j<0)axis=northRaw(t)
+    else if(t>=7206&&t<8358)axis=0
+    else if(onUraga()&&t>=52314)axis=uragaUp(t)-9.6
+    else axis=type?mainUp(t):localUp(t)
+    add(t,axis,stopOffset(j,inbound,type),cars,'main')
+   }
+  }
+ }
+ const plan={cells,posts}
+ markerPlans.set(key,plan)
+ return plan
+}
+function flatBoard(a,y,z,plates){
+ c.save()
+ c.fillStyle='#83898e';c.fillRect(a-.034*z,y-(1.63+.55*(plates.length-1))*z,.068*z,(1.63+.55*(plates.length-1))*z)
+ c.textAlign='center';c.textBaseline='middle';c.font='bold '+.224*z+'px sans-serif'
+ plates.forEach((cars,j)=>{
+  const sy=y-(markerHeight+.55*j)*z
+  for(const [r,col] of [[.254,'#202328'],[.232,'#ff7914'],[.185,'#15171d'],[.17,'#fff8e5']]){
+   c.fillStyle=col;c.beginPath();c.moveTo(a,sy-r*z);c.lineTo(a+r*z,sy);c.lineTo(a,sy+r*z);c.lineTo(a-r*z,sy);c.closePath();c.fill()
+  }
+  c.fillStyle='#15191b';c.fillText(String(cars),a,sy+.008*z)
+ })
+ c.restore()
 }
 
 function northGrade(p){return airActive?-grade(p):p>=7206&&p<=8700?0:-grade(p)}
@@ -3028,7 +3139,7 @@ let pointJoints=[-1146,-1138,-318,-312,-267,-259,-228,-218,
 ]
 const reliefJoints=[26307,26309.4,26583,26585.4,30494,30496.4,30942,30944.4,39183,39185.4,39561,39563.4,39606,39608.4,40692,40694.4,40950,40952.4,41004,41006.4,47931,47933.4,48159,48161.4,52065,52067.4,52110,52112.4]
 function crossings(from,to,hit){
- const joints=airActive?airJoints:inbound?northJoints:pointJoints
+ const joints=flightRun?airJoints:inbound?northJoints:pointJoints
  if(to<=from)return
  for(const [offset,weight] of axles){
   for(const joint of joints){
@@ -4723,7 +4834,7 @@ function spawnUp(first){
  const at=mapX()
  let type=onZushi()&&at>39600?1:Math.random()<.51?0:at>39600?2+Math.floor(Math.random()*2):1+Math.floor(Math.random()*3)
  const model=Math.floor(Math.random()*29)
- let p=Math.max(x+(first?340+Math.random()*425:605+Math.random()*425),last?last.p+last.cars*18+390:inbound?-67000:-1200)
+ let p=Math.max(x+(first?(flightRun?.second&&airRoute===1&&inbound&&Math.abs(at-7848)<90?610:340)+Math.random()*425:605+Math.random()*425),last?last.p+last.cars*18+390:inbound?-67000:-1200)
  if(inbound){
   for(let j=upCentres.length-1;j>=0;j--){
    const m=-upCentres[j]
@@ -4767,7 +4878,11 @@ function canPass(j){
  return upLoops.includes(j)&&[p-12,p-100].every(q=>Math.abs(oppositeAxis(q,0)-oppositeAxis(q,2))>3.1)
 }
 function advanceTraffic(dt){
- trafficClock+=dt;queueMeets();if(airActive&&!inbound)traffic=traffic.filter(t=>t.p+t.cars*18>866);if(inbound&&mapX()<55950)southQueued=false
+ if(flightRun?.mainTraffic){
+  if(mapX()>1038)delete flightRun.mainTraffic
+  else for(const t of flightRun.mainTraffic)t.p-=dt*t.speed
+ }
+ trafficClock+=dt;queueMeets();if(airActive&&!inbound)traffic=traffic.filter(t=>t.p+t.cars*18>1302);if(inbound&&mapX()<55950)southQueued=false
  traffic=traffic.filter(t=>t.p+t.cars*18>x-230&&(inbound||t.p+t.cars*18>-1280))
  traffic.sort((a,b)=>a.p-b.p)
  if(!southQueued&&trafficNext!==Infinity&&(!traffic.length||trafficClock>=trafficNext&&traffic.at(-1).p<x+1150))spawnUp(false)
@@ -4828,7 +4943,7 @@ function createScene(allowMaps=true){
  varying highp vec3 tint,world; varying highp float screenPart;
  float ramp(float d){return d<=0.?0.:d<60.?d*d/120.:d-30.;}
  float rise(float t){
- if(flight.x>1.5)return 18.12+flight.w*(1.-smoothstep(912.,1356.,t))${airGrades.map(([a,b,d])=>' + ('+d+'.)*smoothstep('+a+'.,'+b+'.,t)').join('')};
+ if(flight.x>1.5)return 18.12+flight.w*(1.-smoothstep(954.,1194.,t))${airGrades.map(([a,b,d])=>' + ('+d+'.)*smoothstep('+a+'.,'+b+'.,t)').join('')};
  
  if(svc<.5&&t>=52314.)return ${southHeight(52314,false).toFixed(6)}${uragaSlopes.map(([a,b,k])=>'+('+k+')*(ramp(t-'+a+'.)-ramp(t-'+(b-60)+'.))').join('')};
  if(svc==1.&&t>=40900.)return ${southDatum.toFixed(6)}${zushiSlopes.map(([a,b,k])=>'+('+k+')*(ramp(t-'+a+'.)-ramp(t-'+(b-60)+'.))').join('')};
@@ -5066,13 +5181,21 @@ function createScene(allowMaps=true){
  if(svc>.5&&(flag==1.||(flag==2.&&!(abs(pos.z)<.5||abs(pos.z-22200.)<1.||abs(pos.z-30800.)<1.||abs(pos.z-39500.)<1.||abs(pos.z-40900.)<1.||(svc==1.&&(abs(pos.z-42200.)<1.||abs(pos.z-45000.)<1.||abs(pos.z-46800.)<1.))||abs(pos.z-49900.)<1.||abs(pos.z-52300.)<1.||abs(pos.z-53100.)<1.||abs(pos.z-54000.)<1.||abs(pos.z-56800.)<1.||abs(pos.z-59500.)<1.||abs(pos.z-60800.)<1.||abs(pos.z-62000.)<1.||abs(pos.z-63500.)<1.||abs(pos.z-65700.)<1.||(svc>1.5&&svc<2.5&&(abs(pos.z-42800.)<1.||abs(pos.z-49200.)<1.))||(svc<1.5&&(abs(pos.z-34300.)<1.||abs(pos.z-37400.)<1.))||(svc<1.5&&(abs(pos.z-24800.)<1.||abs(pos.z-27700.)<1.||abs(pos.z-29100.)<1.))||(svc<1.5&&abs(pos.z-20500.)<1.)||(pos.z>7999.&&pos.z<8001.)||(pos.z>11799.&&pos.z<11801.)||(svc<2.5&&abs(pos.z-20000.)<1.)||(svc<1.5&&abs(pos.z-15300.)<1.)||(svc<2.5&&(abs(pos.z-2200.)<1.||abs(pos.z-5700.)<1.))||(svc<1.5&&abs(pos.z-3500.)<1.))))){
  gl_Position=vec4(2.,2.,2.,1.);return;
  }
+ // The route curves away from the station, but the lamps stay in the shed.
+ if(flight.x>1.5&&pos.z<906.&&pos.y<900.){
+  float station=1.-smoothstep(752.,866.,pos.z);
+  float d=max(0.,pos.z-702.),angle=d/151.,r=151.+pos.x;
+  vec2 physical=vec2(r*cos(angle)-165.,pos.z-d+r*sin(angle));
+  lightPoint.xz=mix(pos.xz,physical,station);
+  if(abs(col.r-2.48)>.001)world.x=lightPoint.x;
+ }
  if(lightPass==1.){
-  vec2 plane=pos.xz-vec2(0.,solar.x)-pos.y*solar.yz;
-  gl_Position=vec4(plane/vec2(32.,64.),1.-(pos.y+24.)/64.,1.);
+  vec2 plane=lightPoint.xz-vec2(0.,solar.x)-lightPoint.y*solar.yz;
+  gl_Position=vec4(plane/vec2(32.,64.),1.-(lightPoint.y+24.)/64.,1.);
   return;
  }
  if(pos.y>900.){
-  tint.r=0.;tint.b=reverseCab.x*3.14159265+(flight.x>1.5?0.:heading(min(cam.x,svc==1.&&cam.x>=40512.?40476.:40900.)))+cabAlignment.y+atan((cabShift(cam.x+1.)-cabShift(cam.x-1.))*.5);
+  tint.r=0.;tint.b=reverseCab.x*3.14159265+(flight.x>1.5?heading(8022.):heading(min(cam.x,svc==1.&&cam.x>=40512.?40476.:40900.)))+cabAlignment.y+atan((cabShift(cam.x+1.)-cabShift(cam.x-1.))*.5);
   tint.y=cameraGrade;
   gl_Position=vec4(pos.x,pos.z,.99998,1.);return;
  }
@@ -5087,7 +5210,7 @@ function createScene(allowMaps=true){
  float along=upGate?openingZ-gateTrain.x:cam.x-openingZ;
  float span=18.*(upGate?gateTrain.z:carCount);
  float amount=upGate?gateTrain.w:platformOpen;
- if(!upGate&&flight.x>.5)track=flight.x>1.5?0.:(pos.z>7812.&&pos.z<8028.?-14.:track);
+ if(flight.x>.5&&upGate==(reverseCab.x>.5)&&((flight.x>1.5&&pos.z<702.)||(flight.x<1.5&&pos.z>7812.&&pos.z<8028.)))track=flight.x>1.5?0.:-14.;
  if(reverseCab.x>.5&&!upGate){
   track=downGate.y;along=downGate.x-openingZ;span=downGate.z;amount=downGate.w;
  }
@@ -5111,7 +5234,7 @@ function createScene(allowMaps=true){
  }
  if(col.r>3.5&&reverseCab.x<.5){
  float centre=4.32+(col.r-5.)*.5;
- vec2 delta=(pos.xy-vec2(-2.29,centre))*(clamp(z*.027,1.,4.)-1.);
+ vec2 delta=((pos.z>7800.&&pos.z<8220.&&abs(pos.x+14.)<5.||flight.x>1.5&&pos.z<1338.)?vec2(tint.g,tint.b-(col.r-5.)*.5):pos.xy-vec2(-2.29,centre))*(clamp(z*.027,1.,4.)-1.);
  a+=delta.x;b+=delta.y;
  }
  // Project a virtual view reflected around the rail bed into the lower part of the windscreen.
@@ -6447,11 +6570,12 @@ void main(){
  if(hook.y<0.||hook.x>.129)arc6=1.;
  float six=min(loop6,min(arc6,length(hook-vec2(.129,.131))));
  float eight=abs(length(vec2(q.x,abs(q.y)-.14))-.145);
- bool use8=flight.x>1.5||reverseCab.x>.5?carCount>7.5:carCount>7.5&&svc>.5&&(abs(world.z)<.5||abs(world.z-22200.)<1.||abs(world.z-30800.)<1.||abs(world.z-39500.)<1.||abs(world.z-40900.)<1.||(svc==1.&&(abs(world.z-42200.)<1.||abs(world.z-45000.)<1.||abs(world.z-46800.)<1.))||abs(world.z-49900.)<1.||abs(world.z-52300.)<1.||abs(world.z-53100.)<1.||abs(world.z-54000.)<1.||abs(world.z-56800.)<1.||abs(world.z-59500.)<1.||abs(world.z-60800.)<1.||abs(world.z-62000.)<1.||abs(world.z-63500.)<1.||abs(world.z-65700.)<1.||(svc>1.5&&svc<2.5&&(abs(world.z-42800.)<1.||abs(world.z-49200.)<1.))||(svc<1.5&&(abs(world.z-34300.)<1.||abs(world.z-37400.)<1.))||(svc<1.5&&(abs(world.z-24800.)<1.||abs(world.z-27700.)<1.||abs(world.z-29100.)<1.))||(svc<1.5&&abs(world.z-20500.)<1.)||(world.z>7999.&&world.z<8001.)||(world.z>11799.&&world.z<11801.)||(svc<2.5&&abs(world.z-20000.)<1.)||(svc<1.5&&abs(world.z-15300.)<1.)||(svc<2.5&&(abs(world.z-2200.)<1.||abs(world.z-5700.)<1.))||(svc<1.5&&abs(world.z-3500.)<1.));
+ // The plate carries its own length, independent of the cab's consist.
+ bool use4=tint.r> -1.9,use8=tint.r< -2.1;
  float four=min(length(q-vec2(.109,clamp(q.y,-.28,.27))),length(q-vec2(clamp(q.x,-.19,.20),-.084)));
  vec2 slope=vec2(-.28,-.35),delta=q-vec2(.09,.27);
  four=min(four,length(delta-slope*clamp(dot(delta,slope)/dot(slope,slope),0.,1.)));
- plate=mix(ink,plate,smoothstep(.045,.058,carCount<4.5?four:use8?eight:six));
+ plate=mix(ink,plate,smoothstep(.045,.058,use4?four:use8?eight:six));
  float bolt=length(vec2(abs(q.x)-.48,q.y));
  float grain=hash(floor(q*114.));
  float patina=noise(q*vec2(24.,5.));
@@ -6486,6 +6610,10 @@ void main(){
  uv=mix(uv,vec2(atan(p.x/cam.y)+tint.b,(p.z-.16)/cam.z+tint.y),district);
  gl_FragColor=vec4(litCloud(backdrop(uv,sky(uv)),p.xz),1.);return;}
  float z=max(0.,((p.z-cam.x)*(1.-2.*reverseCab.x))),a=p.x<1.825?p.x:p.x-3.65;
+ // Use the same material and lamp coordinates for the two views of KK10.
+ float localKm=p.z;
+ bool airportHub=flight.x>1.5&&p.z<900.;
+ if(airportHub)p.z=7320.+lightPoint.z;
  if(p.z>=2250.){
  float down=-3.65*(smoothstep(2514.,2586.,p.z)-smoothstep(2706.,2778.,p.z));
  float up=3.65+11.05*(smoothstep(2454.,2604.,p.z)-smoothstep(2712.,2862.,p.z))+down;
@@ -6508,11 +6636,11 @@ void main(){
  a=min(min(abs(p.x),abs(p.x-down)),min(abs(p.x-up),abs(p.x-local)));
  }
  bool approachTrack=(p.z<0.||flight.x>1.5)&&abs(tint.r-2.48)<.001;
- if(approachTrack)a=tint.g*8.;
+ if(approachTrack){a=tint.g*8.;if(airportHub)p.x=a;}
  float rail=abs(abs(a)-.72);
  float fine=1.-smoothstep(9.,42.,z);
  if(tint.r>2.9){
- vec2 lens=reverseCab.x>.5?tint.gb:vec2(p.x+2.29,p.y-4.32);
+ vec2 lens=(reverseCab.x>.5||p.z>7800.&&p.z<8220.&&abs(p.x+14.)<5.||flight.x>1.5&&p.z<1338.)?tint.gb:vec2(p.x+2.29,p.y-4.32);
  vec2 uv=vec2(lens.x,mod(lens.y+.25,.5)-.25)/.15;
  float rad=length(uv);
  float grid=length(fract(uv*7.)-.5);
@@ -6619,6 +6747,7 @@ void main(){
  float t=p.z;
  bool kk=t>=11616.&&t<11838.;
  bool platform=kk||(t>=59328.&&t<59514.)||(t>=60624.&&t<60816.)||(t>=61836.&&t<62016.)||(t>=63330.&&t<63516.)||(t>=65532.&&t<65712.)||(t>=52938.&&t<53112.)||(t>=53838.&&t<54012.)||(t>=56628.&&t<56814.)||(t>=42636.&&t<42810.)||(t>=44382.&&t<44508.)||(t>=46980.&&t<47106.)||(t>=47982.&&t<48108.)||(t>=49038.&&t<49206.)||(t>=49740.&&t<49908.)||(t>=50982.&&t<51108.)||(t>=52134.&&t<52314.)||(t>=32880.&&t<33006.)||(t>=34140.&&t<34308.)||(t>=36582.&&t<36708.)||(t>=37242.&&t<37410.)||(t>=39300.&&t<39510.)||(t>=40722.&&t<40914.)||(t>=23286.&&t<23406.)||(t>=24636.&&t<24810.)||(t>=25482.&&t<25608.)||(t>=26382.&&t<26508.)||(t>=27546.&&t<27708.)||(t>=28944.&&t<29106.)||(t>=30606.&&t<30816.)||(t>=-174.&&t<42.)||(t>588.&&t<708.)||(t>1236.&&t<1440.)||(t>2034.&&t<2250.)||(t>2592.&&t<2718.)||(t>3366.&&t<3510.)||(t>4692.&&t<4806.)||(t>5556.&&t<5748.)||(t>6390.&&t<6504.)||(t>7092.&&t<7206.)||(t>7812.&&t<8220.)||(t>9288.&&t<9402.)||(t>10488.&&t<10602.)||(t>12990.&&t<13104.)||(t>13686.&&t<13806.)||(t>15156.&&t<15306.)||(t>15974.&&t<16112.)||(t>16774.&&t<16912.)||(t>18174.&&t<18312.)||(t>19174.&&t<19312.)||(t>19874.&&t<20012.)||(t>20352.&&t<20508.)||(t>21390.&&t<21504.)||(t>21990.&&t<22212.);
+ if(airportHub&&localKm>774.&&lightPoint.x< -19.)platform=false;
  if(svc<.5&&t>=52314.)platform=${uragaDecks.map(([a,b])=>'(t>='+a+'.&&t<'+b+'.)').join('||')};
  if(svc==1.&&t>=40914.)platform=${zushiDecks.map(([a,b])=>'(t>='+a+'.&&t<'+b+'.)').join('||')};
  // Local coordinates on each platform, including both sides of the island platforms.
@@ -6898,9 +7027,28 @@ void main(){
  if(svc>.5&&cam.x>16000.)axis=-3.65*(smoothstep(16644.,16758.,t)-smoothstep(16932.,17052.,t))+7.45*(smoothstep(19692.,19836.,t)-smoothstep(20034.,20154.,t));
  if(svc>.5&&cam.x>5350.&&cam.x<5950.)axis=8.*(smoothstep(5460.,5550.,t)-smoothstep(5760.,5850.,t));
  if(reverseCab.x>.5)axis=reverseCab.w;
- float beam=(1.-smoothstep(16.,122.,z))*(1.-smoothstep(1.1,3.6+.04*z,abs(p.x-axis)))*(1.-smoothstep(.65,3.1,p.y));
+ // The dipped beam follows the selected rails, independently of station light.
+ float beamSide=p.x-axis;
+ if(flight.x>1.5)beamSide=lightPoint.x-flight.y;
+ if(flight.x>.5&&t>=7550.&&t<=8500.){
+  float aim=flight.y;
+  if(airportHub){
+   float turn=max(0.,localKm-702.)/151.;
+   aim=mix(aim,(151.+aim)*cos(turn)-165.,1.-smoothstep(752.,866.,localKm));
+  }
+  beamSide=lightPoint.x-aim;
+ }
+ float beam=(1.-smoothstep(16.,122.,z))*(1.-smoothstep(1.1,3.6+.04*z,abs(beamSide)))*(1.-smoothstep(.65,3.1,p.y));
  float pool=platform&&p.y<6.&&p.y>-.35&&p.x>(t>7812.?-17.:-7.3)&&p.x<(t>19188.?20.:kk?24.:t>5556.&&t<5748.?20.:11.)?.62+.09*cos(t*1.0472):0.;
  float lamps=platform?exp(-.66*abs(mod(t,6.)-3.))*(1.-smoothstep(1.6,5.6,abs(edge-.7))):0.;
+ if(kam){
+  float shed=smoothstep(7806.,7824.,t)*(1.-smoothstep(8202.,8220.,t));
+  float spill=smoothstep(-23.,-14.,lightPoint.x)*(1.-smoothstep(3.,12.,lightPoint.x));
+  float depart=airportHub?1.-smoothstep(740.,785.,localKm):1.;
+  float intensity=shed*spill*depart;
+  pool=(.62+.09*cos((t-7920.)*1.04719755))*intensity*(1.-smoothstep(5.7,6.2,p.y))*smoothstep(-.55,-.27,p.y);
+  lamps*=intensity;
+ }
  color*=vec3(.169,.228,.329)+vec3(.85,.848,.79)*max(beam,pool);
  color+=lamps*vec3(.26,.22,.16)*(.13+surfaceRGB);
  if(steelRail&&tint.b>.263)color+=vec3(.28,.212,.146)*lamps;
@@ -6925,6 +7073,7 @@ void main(){
  color*=morning?vec3(1.04,1.,.969):vec3(1.03,1.083,1.155);
  color=mix(color,morning?vec3(.946,.871,.814):vec3(.748,.851,.944),1.-exp(-max(0.,z-5.)*(morning?.009:.0056)*(1.-.53*haze)));
  }else color=mix(color,vec3(.91,.79,.695),1.-exp(-max(0.,z-5.)*.009*(1.-.53*haze)));
+ if(airportHub)p.z=localKm;
  float depthInRock=p.z< -648.?-648.-p.z:boreDepth(p.z);
  if(depthInRock>=0.){
   bool north=p.z<0.;
@@ -7219,7 +7368,17 @@ void main(){
   const dst=((3492+(n>>8))*2048+1024+n%256)*3
   for(let c=0;c<3;c++)atlas[dst+c]=ledPixels[n*4+c]
  }
- // The strip below the shop tiles is reserved for KK11–KK16.
+ for(let n=0;n<2;n++){
+ kc.save();kc.fillStyle='#172532';kc.fillRect(0,0,256,56)
+ kc.fillStyle='#fff';kc.textBaseline='middle';kc.textAlign='center';kc.font='bold 45px sans-serif';kc.fillText(n?4:1,25,29)
+ kc.fillStyle='#19a3cd';kc.fillRect(50,6,4,44)
+ kc.fillStyle='#fff';kc.font='bold 22px sans-serif';kc.fillText(n?'羽田空港・横浜':'品川・羽田空港',154,17,191)
+ kc.font='14px sans-serif';kc.fillText(n?'Haneda / Yokohama':'Shinagawa / Haneda',154,42)
+ kc.restore()
+ const pix=kc.getImageData(0,0,256,56).data
+ for(let y=0;y<28;y++)for(let x=0;x<128;x++)for(let ch=0;ch<3;ch++)atlas[((3492+y)*2048+1280+n*128+x)*3+ch]=pix[8*(y*256+x)+ch]
+}
+// The strip below the shop tiles is reserved for KK11–KK16.
 for(let k=0;k<6;k++){
  const [jp,en]=airNames[k+1]
  kc.save();kc.fillStyle='#102145';kc.fillRect(0,0,512,144)
@@ -7584,8 +7743,10 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  // Cross sections share endpoints, including across page boundaries.
  const curvedSections=new Uint8Array(11100)
  for(const [from,to] of [[96,222],[312,468],[780,960],[1032,1212],[2250,2520],[2574,2778],[2778,2874],[3960,4200],[5550,5760],[5874,6066],[6318,6534],[6630,6750],[7170,7380],[7512,7710],[8418,8628],[8940,9180],[9552,9792],[10020,10230],[12000,12210],[12360,12570],[13230,13410],[13920,14124],[14520,14712],[15354,15564],[15756,15954],[17040,17250],[17550,17790],[18450,18660],[18882,19080],[19422,19584],[19626,19764],[22278,22524],[22632,22800],[22962,23256],[23430,23562],[23850,24150],[24474,24888],[25020,25182],[25680,25926],[26748,26928],[27060,27336],[27846,28164],[28344,28536],[29064,29208],[29472,29736],[30060,30324],[31044,31278],[31494,31668],[31704,31860],[32346,32652],[33090,33312],[33702,33912],[34524,34734],[34848,35130],[35424,35700],[35748,36030],[36090,36234],[36696,36918],[37428,37662],[37728,38040],[38154,38364],[38556,38790],[38922,39096],[39546,39708],[39768,39960],[40476,40644],...yokosukaCurves])curvedSections.fill(1,from/6,to/6)
+ let drawingBranch=false
  function curveSlices(z){
-  if(airActive)return z<1356?5:airArcs.some(([a,b])=>z>=a&&z<=b)?4:2
+  if(drawingBranch||airActive&&z>=702&&z<948)return 5
+  if(airActive&&z<7400)return z<1356?5:airArcs.some(([a,b])=>z>=a&&z<=b)?4:2
   if(onUraga()&&z>=52314)return 6
   if(onZushi()&&z>=40914)return 6
   if(z>=56814&&z<65736)return 6
@@ -8456,7 +8617,7 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
   const k=data.length,B=siteBlock
   // Cream arch ribs and open bays on the third-level platform.
   for(const side of [-1,1]){
-   if(side===-1&&i>=7956&&i<8112)continue
+   if(side===-1&&i>=8022&&i<8070)continue
    const x=side>0?2.37:-16.37
    if(i%12===0){
     B(x,1.86,i,.33,2.26,.5,0xe2d7bc)
@@ -8531,7 +8692,7 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  }
  function yardTrack(i,z,axis,branch){
  const a=axis(z),start=data.length
- const stacked=airActive||i<0||i>=7206&&i<8700
+ const stacked=airActive||i<0||i>=7206&&i<8700||drawingBranch
  if(onTamaBridge(i)){
   // Open timber deck. Each rail bears directly over a steel stringer.
   for(const side of [-1,1]){
@@ -8719,11 +8880,19 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  
  
  function kamata(i,z){
+ const hubRise=t=>airActive?18.12:elevation(t)
  const g=-10.15, hall=i>=7812&&i<8220
  const below=p=>3.65*(1-blend(p,7380,7536))
  const bay=p=>-4.65*(blend(p,8028,8082)-blend(p,8190,8250))
- const wing=p=>airport(p)-Math.pow(Math.max(0,p-7962),2)/315
- if(i<8028)citySouth(i,z)
+ 
+ if(i>=7536&&i<8244){
+  if(i%18===0)for(const d of [-1,1]){
+   if(d<0&&i>=8022&&i<8202)continue
+   const at=d<0?airport(z)-13:17
+   blocksAtKamata(at,z,d,-18.12,i-7320)
+  }
+  box3(-7,-18.6,z,142,.48,6.1,0x747574)
+ }else if(i<8028)citySouth(i,z)
  else otaCity(i,z)
  // The up track passes underneath the climbing down line.
  for(let level of [0,1]){
@@ -8738,13 +8907,16 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  }
  yardTrack(i,z,main)
  if(i>=7650&&i<8358)yardTrack(i,z,left,main)
- if(i>=8028&&i<8250)yardTrack(i,z,bay,main)
- if(i>=7962&&i<8112){
- const s=data.length
- box3(0,-1.25,z,4.96,1,6.03,0x817b74)
- for(let j=s;j<data.length;j+=6)data[j]+=wing(data[j+2])
- yardTrack(i,z,wing,left)
+ if(level===Number(!inbound)&&z===8181){
+  const b=data.length
+  signal(z,2,2)
+  for(let j=b;j<data.length;j+=6){
+   if(data[j+3]>=2.9){data[j+4]=data[j]+2.29;data[j+5]=data[j+1]-4.32}
+   data[j]=left(z)+(inbound?-data[j]:data[j])
+   if(inbound)data[j+2]=2*z-data[j+2]
+  }
  }
+ if(i>=8028&&i<8250)yardTrack(i,z,bay,main)
  for(let [axis,side] of [[main,1],[left,-1]]){
  if(i<7494&&((level&&side===1)||(!level&&side===-1))){
  const x=axis(z)+1.65*side
@@ -8752,10 +8924,7 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  for(let h of [.28,.79])beam(axis(i)+side*1.65,h,i,axis(i+6)+side*1.65,h,i+6,.04,steel)
  continue
  }
- if(i>=7956&&i<8094&&side<0){
-  if(flightRun){const k=data.length;box3(-2.44,-.51,z,.19,1.96,6,0x9da5a5);for(let j=k;j<data.length;j+=6)data[j]+=wing(data[j+2])}
-  continue
- }
+ if(i>=8022&&i<8064&&side<0)continue
  const s=data.length
  if(level&&!hall){
  southWall(i,z,t=>axis(t)+side*2.57,side,3)
@@ -8784,16 +8953,37 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
   }
  }
  }
- if(!level&&inbound&&hall){
+ if(hall&&i<8010){
+  box3(-11.68,1.415,z,.35,.024,6,0xffca2c)
+  box3(-12.36,1.31,z,.11,.109,6,0xeee9df)
+  if(!level){
+   for(const d of [-11.82,-9.79]){
+    box3(d,5.23,z,.26,.15,6,0x615f59)
+    box3(d,5.17,z,.18,.073,5.61,0xffffe7)
+   }
+   if(i%24===0)panel(-10.72,3.37,z,3,16,true)
+  }
+  if(i%24===12)hubSign(-11.36,z,level)
+ }
+ if(!level&&i>=7536&&i<8322){
+  const post=left(z)-2.29
+  if(i<8022||i>=8058){
+   box3(post,-.23,z,.47,7.4,.54,0xc2c1bc)
+   box3(post,6.35,z,.78,.78,.89,0x898a89)
+  }
+  box3((left(z)+main(z))/2,6.67,z,main(z)-left(z)+5.15,.43,.48,0x858888)
+  for(const d of [-1.14,1.14])box3(left(z)+d,6.53,z,.13,.22,6.02,0x706e66)
+ }
+ if(!level&&hall){
   const edge=i<8028?-1.6:-6.3
   box3(edge-1.05,4.96,z,1.98,.14,6.01,0xb7b5ad)
   for(const d of [.48,1.62])box3(edge-d,4.86,z,.15,.108,5.57,0xfff9db)
   if(i<8028&&i%24===0)panel(-2.95,3.4,z-1.5,2.6,16,true)
   if(i<8028&&i%24===12)for(let j=-1;j<=1;j++)seat(-4.82,z+j*.69,0x346a88)
  }
- if(!level)for(let j=base;j<data.length;j+=6)data[j+1]-=elevation(data[j+2])-9.75
+ if(!level)for(let j=base;j<data.length;j+=6)data[j+1]-=hubRise(data[j+2])-9.75
  }
- if(i%24===0)box3(below(z),g-elevation(z)+9.75,z,2.45,8.92,2,0x948e84)
+ if(i%24===0)box3(below(z),g-hubRise(z)+9.75,z,2.45,8.92,2,0x948e84)
  if(i>=7536&&i%18===0&&i<7812){
   for(const a of [airport(z)-2.3,2.3]){
    box3(a,-7.91,z,.41,7.62,.52,0x98999b)
@@ -8805,7 +8995,7 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  if(i>=8220){if(i%24===0)otaPortal(i,z);return}
  if(i%24===0){
  const a=airport(z)-2.27,b=i<7494?below(z)+2.26:2.26
- for(let u of [a,b]){const dy=u===b&&i<7494?elevation(z)-9.75:0;box3(u,-.15-dy,z,.18,7.4+dy,.22,steel)}
+ for(let u of [a,b]){const dy=u===b&&i<7494?hubRise(z)-9.75:0;box3(u,-.15-dy,z,.18,7.4+dy,.22,steel)}
  for(let y of [6.79,7.18])box3((a+b)/2,y,z,b-a,.13,.17,steel)
  if(i>=7494)for(const u of [a,b]){
   box3(u,.1,z,.34,1.46,.36,0xaaa6a2)
@@ -8820,8 +9010,15 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  kamataArch(i,z)
  box3(-7,7.78,z,13.42,.22,6,0x59606a)
  for(let a=-13;a<0;a++)box3(a,7.56,z,.09,.23,6,0xbc9968)
+ if(i>=8010){
+  for(const d of [0,-8.37]){
+   box3(-11.91,1.4+d,z,.147,1.94,6,0x96938e)
+   for(const y of [1.45,2.42,3.34])box3(-11.91,y+d,z,.2,.062,6,0xd0d0c7)
+   for(const t of [-2,0,2])box3(-11.91,1.39+d,z+t,.214,1.99,.08,steel)
+  }
+ }
  if(i>=8028){
-  for(const a of [-6.46,-10.86]){
+  for(const a of [-6.46]){
    box3(a,1.42,z,.136,.98,6,0x899188)
    box3(a,2.41,z,.155,.09,6,0x3a4147)
    for(const t of [-2.87,-1.43,0,1.43,2.87])box3(a,1.42,z+t,.16,1.07,.079,steel)
@@ -8839,7 +9036,7 @@ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,256,2048,0,gl.RGB,gl.UNSIGNED_BYTE,sheetLC)
  }
  if(i%24===0){
  panel(edge-1.49,3.39,z-1.4,2.76,16)
- if(i<7956)panel(-10.72,3.37,z-1.45,3,18)
+ if(i<8010)panel(-10.72,3.37,z-1.45,3,16)
  }else if(i%24===12)panel(edge-1.57,3.47,z-1.3,2.9,i<8028?17:19)
  if(i%72<24&&i<8028){
  for(let a of [-8.48,-5.71]){
@@ -13785,11 +13982,11 @@ function drawUpCars(exhibit){
  function screenDoors(i,z){
  if(onUraga()&&i>=52314)return
  if(onZushi()&&i>=40914)return
- const site=airActive?airGates(z):gateSites.find(([a,b])=>i>=a&&i<b)
+ const site=airActive&&i<7400?airGates(z):gateSites.find(([a,b])=>i>=a&&i<b)
  if(!site)return
  const [start,end,edges]=site,kam=start===7812||start===8082
  for(const [track,side,up] of edges){
- if(track===-14&&i>=7956&&!flightRun)continue
+ if(track===-14&&i>=8010)continue
 
  const a=track+side*1.78,y=kam?1.41-(up?8.37:0):1.38
  const band=start===21990?0xc32840:start===9288?0x528580:start===11616?0x724452:0x22618e
@@ -14008,17 +14205,215 @@ function drawUpCars(exhibit){
    }
   }
  }
- function airStop(i,z){
-  const target=stops.find(q=>mapAt(q)>=i&&mapAt(q)<i+6)
-  if(target===undefined)return
-  const t=mapAt(target),axis=airAxis(t),side=airSide(t)*(inbound?-1:1)
-  const a=axis+side*1.616,sgn=inbound?-1:1
-  box3(a,.02,t,.068,1.58,.069,steel)
-  for(let n of [0,1,2,2,1,3]){
-   const u=n%2,v=n>>1
-   data.push(a+sgn*.216*(u-v),1.62+.216*(1-u-v),t-.048*sgn,-2,u-v,1-u-v)
+ function fixedBoards(i){
+  const posts=markerPlan().cells.get(i)
+  if(!posts)return
+  const dir=inbound?-1:1,dy=airActive||!inbound?0:upHeight(i)-elevation(i)
+  for(const {a,t,plates} of posts){
+   const top=markerHeight+(plates.length-1)*.55
+   box3(a,dy-.23,t,.29,.49,.29,0x827f76)
+   box3(a,dy+.26,t,.19,.06,.19,steel)
+   box3(a,dy+.32,t,.059,top-.22,.059,0x8a9097)
+   for(let j=0;j<plates.length;j++){
+    const y=dy+markerHeight+.55*j,r=.252
+    box3(a,y-.08,t,.089,.16,.08,0x48515a)
+    const diamond=[[0,1],[1,0],[0,-1],[-1,0]]
+    for(let k=0;k<4;k++){
+     const b=(k+1)%4
+     for(const [idx,d] of [[k,.068],[b,.068],[k,.042],[b,.068],[b,.042],[k,.042]]){
+      const [u,v]=diamond[idx]
+      data.push(a+dir*u*r,y+v*r,t-dir*d,.31,.32,.34)
+     }
+    }
+    for(const k of [0,1,2,0,2,3]){
+     const [u,v]=diamond[k]
+     data.push(a+dir*u*r,y+v*r,t-dir*.068,-2-(plates[j]-6)*.1,u,v)
+    }
+   }
   }
  }
+ function blocksAtKamata(at,z,side,base,i){
+  const rnd=.5+.5*Math.sin(i*2.103+side*7.3),n=3+Math.floor(rnd*7),h=n*3.13,b=data.length
+  if((i/18+side)%5===0)skylineBlock(at,z,10.6,14,h,base,true)
+  else{
+   box3(at,base,z,10,h,14,rnd>.65?0xb09782:rnd>.3?0xd7d1c3:0x818989)
+   box3(at,base+h,z,10.34,.31,14.38,0xe3e3dd)
+   box3(at,base+h+.31,z,4,1.74,5,0x939b9d)
+   for(let m=1;m<n;m++){
+    box3(at-5*side,base+3.13*m+1.11,z,.14,1.32,13.31,0x455866)
+    for(const k of [-3,0,3])box3(at+k,base+3.13*m+1.1,z-7,1.77,1.37,.1,0x57646d)
+   }
+   balconies(at-5*side,z,13.88,h,base,-side,n,3.13,rnd)
+  }
+  for(let j=b+5;j<data.length;j+=6)data[j]+=(100+(airActive&&z>7400?z-7320:z))*20
+ }
+ function hubSign(a,z,level){
+  box3(a,3.62,z,2.19,.55,.14,0x18232c)
+  for(const d of [-.81,.81])box3(a+d,4.17,z,.046,1.1,.048,steel)
+  for(const sign of [-1,1])for(const j of [0,1,2,2,1,3]){
+   const u=j%2,v=j>>1
+   data.push(a+sign*(u-.5)*2.14,4.14-.49*v,z-sign*.073,-1,(1281+level*128+125*u)/1024,(3493+25*v)/4096)
+  }
+ }
+ function sharedHub(i,z){
+  const p=airActive?i+7320:i,t=p+3
+  if(p<7440)return
+  const base=data.length
+  kamata(p,t)
+  const g=data.length
+  screenDoors(p,t)
+  for(let j=g+5;j<data.length;j+=6)if(data[j]<2)data[j]+=240
+  const low=airActive?airLow():inbound
+  if(airActive){
+   for(let j=base;j<data.length;j+=6){
+    data[j]+=14;data[j+1]+=low?8.37:0;data[j+2]-=7320
+   }
+  }
+  hubEquipment(p,t)
+ }
+ function hubEquipment(p,t){
+  const low=airActive?airLow():inbound
+  const u=t-7320
+  const from=data.length
+  if(u===(inbound?477:693)){
+   const start=data.length
+   signal(u,airRoute===2&&!flightRun?.second?0:2,2)
+   for(let j=start;j<data.length;j+=6){
+    if(data[j+3]>=2.9){data[j+4]=data[j]+2.29;data[j+5]=data[j+1]-4.32}
+    if(inbound){data[j]=-data[j];data[j+2]=2*u-data[j+2]}
+   }
+  }
+  if(!airActive)for(let j=from;j<data.length;j+=6){
+   data[j]-=14;data[j+1]-=low?8.37:0;data[j+2]+=7320
+  }
+ }
+ // The first bend is a circular arc tangent to both tracks at the switch.
+ // Transform only at mesh build time. Every vertex uses the same fixed origin.
+ function mainFromAirport(i,z){
+  const j=data.length,p=i+7320
+  kamata(p,p+3)
+  const g=data.length
+  screenDoors(p,p+3)
+  for(let n=g+5;n<data.length;n+=6)if(data[n]<2)data[n]+=240
+  for(let n=j;n<data.length;n+=6){
+   const dx=151+14+data[n],dz=data[n+2]-8022
+   data[n]=Math.hypot(dx,dz)-151
+   data[n+1]-=airLift()
+   data[n+2]=702+151*Math.atan2(dz,dx)
+   if(data[n+5]>=2000)data[n+5]-=20*Math.floor((data[n+5]+5)/20)
+  }
+ }
+ function airportFromMain(i,z){
+  const b=data.length
+  drawingBranch=true
+  try{airportThroat(i-7320,z-7320)}finally{drawingBranch=false}
+  for(let n=b;n<data.length;n+=6){
+   const tag=Math.floor((data[n+5]+5)/20)
+   const p=tag>=100?tag-100:data[n+2],d=data[n+2]-p
+   const a=(p-702)/151,r=151+data[n]
+   data[n]=r*Math.cos(a)-151-14-d*Math.sin(a)
+   data[n+2]=8022+r*Math.sin(a)+d*Math.cos(a)
+   if(tag>=100)data[n+5]-=20*tag
+  }
+ }
+ function airportThroat(i,z){
+  const low=airActive&&airLow(),a=airAxis(z)
+  const layer=t=>8.37*(1-blend(t,954,1194))
+  function follow(f,d,y,w,h,c,len=6,q=z){
+   const j=data.length
+   box3(d,y,q,w,h,len,c)
+   for(let m=j;m<data.length;m+=6)data[m]+=f(data[m+2])
+  }
+  function slab(l,r,y,h,c){
+   const j=data.length
+   box3(0,y,z,2,h,6,c)
+   for(let m=j;m<data.length;m+=6)data[m]=(data[m]<0?l:r)(data[m+2])
+  }
+  function wall(f,s,h,c){
+   follow(f,s*2.63,-.44,.265,h+.44,c)
+   follow(f,s*2.63,h,.327,.094,0x8d8c88)
+   for(let q of [-2,0,2])follow(f,s*2.62,-.38,.31,h+.46,steel,.086,z+q)
+  }
+  if(i<1200){
+   for(const floor of [0,1]){
+    const f=floor?upperRail:lowerRail,j=data.length
+    {
+     yardTrack(i,z,f)
+     follow(f,0,-1.26,5.62,.92,0x837f7b)
+     for(let side of [-1,1]){
+      const inner=floor?side===1:side===-1
+      if(i<744&&side>0||inner&&i>=1056)continue
+      wall(f,side,i<756?2.65:floor?1.35:1.63,0xc9c8c2)
+     }
+     if(floor&&i>=996&&i<1194){
+      const b=data.length
+      follow(f,2.61,-5.54,.33,5.33,0xd7dfe3)
+      follow(f,2.61,-1.63,.39,.31,0x5582a9)
+      follow(f,2.61,-5.55,.44,5.25,steel,.129)
+      for(let m=b;m<data.length;m+=6){
+       const p=data[m+2]
+       data[m+1]*=blend(p,996,1026)*(1-blend(p,1104,1194))
+      }
+     }
+    }
+    if(floor&&i<954){
+     follow(f,0,-1.32,5.72,.83,0xa2a5a4)
+     follow(f,0,-1.75,5.64,.45,0x777a79,.48)
+     for(const d of [-1.26,1.26])follow(f,d,-1.59,.23,.31,0x64686a)
+     if(i%12===0)for(const d of [-2.36,2.36]){
+      if(d>0&&i<744||i>=900)continue
+      follow(f,d,-8.68,.43,7.1,0xbdbdb7,.54)
+      follow(f,d,-2.3,.77,.64,0x909391,.81)
+     }
+    }
+    for(let m=j;m<data.length;m+=6)data[m+1]+=(floor-(low?0:1))*layer(data[m+2])
+   }
+   if(i>=1056)slab(t=>upperRail(t)-1.97,t=>lowerRail(t)+1.97,-1.39,.99,0x827f78)
+  }else{
+   slab(()=>-3.48,()=>7.23,-1.29,.91,0x706e68)
+   yardTrack(i,z,upperRail);yardTrack(i,z,lowerRail)
+   wall(upperRail,-1,1.64,0xd7d8d4);wall(lowerRail,1,1.64,0xd7d8d4)
+   if(i>=1212&&i<1296){
+    const k=data.length
+    for(const side of [-.72,.72])railSection(side,z)
+    for(let j=k;j<data.length;j+=6){
+     data[j]+=3.75*(1-blend(data[j+2],1212,1296));data[j+1]-=.005
+    }
+    for(const d of [.43,3.32])box3(d,.08,z,.064,.14,5.96,0x584c43)
+   }
+  }
+  if(i>=954&&i<1080&&low&&i%24===0){
+   const d=lowerRail(z)+2.28
+   box3(d,-.2,z,.18,7.16,.18,steel)
+   box3(d-1.5,6.51,z,3.2,.132,.125,steel)
+   beam(d,5.5,z,d-.97,6.52,z,.079,steel)
+  }
+  if(i%24===0){
+   const l=upperRail(z)-2.33,r=(i<954?upperRail(z):lowerRail(z))+2.33
+   for(const d of [l,r]){
+    box3(d,-.31,z,.167,7.48,.16,steel)
+    beam(d,5.66,z,d+(d===l?1:-1),6.79,z,.071,steel)
+   }
+   for(let y of [6.77,7.09])box3((l+r)/2,y,z,r-l,.091,.11,steel)
+   for(let d=l;d<r-.79;d+=.8)beam(d,6.79,z,d+.79,7.09,z,.045,steel)
+  }
+  box3(0,-(airActive?airHeight(z):18.12)-.7,z,122,.32,6.16,0x817e78)
+  for(let side of [-1,1])if(i%18===0&&i>(side>0?792:702)){
+   const at=side*(16+4*Math.sin(i*3.74)),h=9+3*(i/18%6)
+   blocksAtKamata(at,z,side,airActive?-airHeight(z):-18.12,i)
+  }
+  if(airActive)for(const sig of airSignals)if(sig[0]===z){
+   const b=data.length;signal(...sig)
+   if(inbound){
+    for(let n=b;n<data.length;n+=6)if(data[n+3]>=2.9){data[n+4]=data[n]+2.29;data[n+5]=data[n+1]-4.32}
+    faceNorth(b,z)
+   }else for(let n=b;n<data.length;n+=6){
+    if(data[n+3]>=2.9){data[n+4]=data[n]+2.29;data[n+5]=data[n+1]-4.32}
+    data[n]+=a
+   }
+  }
+ }
+
  function airScene(i,z){
   if(i>7278)return
   const k=airCenters.findIndex(c=>Math.abs(c-z)<90)
@@ -14204,7 +14599,6 @@ function drawUpCars(exhibit){
    const j=data.length;screenDoors(i,z)
    for(let n=j+5;n<data.length;n+=6)if(data[n]<2)data[n]+=240
   }
-  airStop(i,z)
   for(const sig of airSignals)if(sig[0]===z){
    const start=data.length
    signal(...sig)
@@ -14231,8 +14625,17 @@ function* buildPage(index){
  for(let i=index*60-12;i<index*60+48&&i<66360;i+=6){
  offsets.push(total/6)
  const z=i+3
- if(airActive)airScene(i,z);else{
- if(i<0)sengaku(i,z);else if(i>=22254)westScene(i,z);else if(i>=15462)yhLine(i,z);else if(i>=11946)tsLine(i,z);else if(i>=10608)kawasaki(i,z);else if(i>=8358)roku(i,z);else if(i>=7206)kamata(i,z);else if(i>=5850)ota(i,z);else if(i>=4806)heiwa(i,z);else if(i>=2250&&i<2892)samezu(i,z)
+ if(airActive&&i<702)sharedHub(i,z)
+ else if(airActive&&i<1338){
+  if(i<924)mainFromAirport(i,z)
+  airportThroat(i,z)
+ }
+ else if(airActive)airScene(i,z);else{
+ if(i<0)sengaku(i,z);else if(i>=22254)westScene(i,z);else if(i>=15462)yhLine(i,z);else if(i>=11946)tsLine(i,z);else if(i>=10608)kawasaki(i,z);else if(i>=8358)roku(i,z);else if(i>=7206){
+  kamata(i,z)
+  if(i>=8022&&i<8226)airportFromMain(i,z)
+  if(i>=7536&&i<8022)hubEquipment(i,z)
+ }else if(i>=5850)ota(i,z);else if(i>=4806)heiwa(i,z);else if(i>=2250&&i<2892)samezu(i,z)
  else{
  if(i>=2892)southCity(i,z);else surroundings(i,z)
  for(let a of [0,3.65]){
@@ -14290,34 +14693,6 @@ function* buildPage(index){
  screenDoors(i,z)
  // Mark only fixed gate components. Moving leaves already carry tags 8–11.
  for(let k=panelBegin+5;k<data.length;k+=6)if(data[k]<2)data[k]+=240
- for(const offset of (inbound?[0]:[0,train.carLength])){
- const station=inbound?-(stops.find(q=>-q>=i&&-q<i+6)??NaN):allStops.find(p=>p>=0&&p>=i+offset&&p<i+offset+6)
- if(!Number.isFinite(station)||station===0&&offset)continue
- const L=station-offset
- const markerStart=data.length,mid=inbound?northMarker(L):[11800,2700,5700,16900,20000,23400,25600,60800,55500].includes(station)?-1.91:1.825
- box3(mid,-.24,L,.32,.53,.32,0x857f75)
- box3(mid,.29,L,.21,.05,.21,steel)
- for(let side of [-1,1])box3(mid+side*.073,.34,L-.07,.021,.026,.021,steel)
- for(let j=0;j<20;j++){
- const a=j*Math.PI/10,b=a+Math.PI/10
- for(let [t,y] of [[a,.34],[b,.34],[a,1.63],[a,1.63],[b,.34],[b,1.63]])
- data.push(mid+.029*Math.cos(t),y,L+.029*Math.sin(t),-3,0,0)
- }
- for(let y of [.43,1.44,1.61])box3(mid,y,L,.076,.025,.079,0x58626b)
- const diamond=[[0,.21],[.21,0],[0,-.21],[-.21,0]]
- for(let j=0;j<4;j++){
- const k=(j+1)%4
- for(let [idx,d] of [[j,.048],[k,.048],[j,.039],[k,.048],[k,.039],[j,.039]])
- data.push(mid+diamond[idx][0],markerHeight+diamond[idx][1],L-d,.31,.32,.34)
- }
- for(let j of [0,1,2,0,2,3]){
- const [dx,dy]=diamond[j]
- data.push(mid+dx,markerHeight+dy,L-.048,-2,dx/.21,dy/.21)
- }
- if(!inbound&&flightRun&&station===8000)for(let k=markerStart;k<data.length;k+=6)data[k]-=14
- if(inbound)faceNorth(markerStart,L)
- else for(let j=markerStart+5;j<data.length;j+=6)data[j]+=offset?140:40
- }
  for(let item of (inbound?northSignals:routeSignals()))if(item[0]===z){
  const signalStart=data.length
  signal(...item)
@@ -14333,6 +14708,7 @@ function* buildPage(index){
  const startDeck=data.length;station(i,z);trimDeck(i,startDeck)
  }
  }
+ fixedBoards(i)
  if(total+data.length>staging.length){
  const next=new Float32Array(Math.max(total+data.length,staging.length*2))
  next.set(staging.subarray(0,total));staging=next
@@ -14401,8 +14777,10 @@ function* buildPage(index){
   if(wet&&mirrorBuffer===null)mirrorBuffer=lightBuffer(448,224,gl.LINEAR)
   const direct=sunny&&sunBuffer,mirror=wet&&mirrorBuffer
   gl.uniform4f(sun4,anchor,sx,sz,direct?1/sunBuffer.w:0)
-  const axis=inbound?northAxis(at):oppositeAxis(at,service)
-  gl.uniform4f(eyeLoc,1/layer.width,1/layer.height,axis,mirror?1:0)
+  let axis=inbound?northAxis(at):oppositeAxis(at,service)
+ if(flightRun&&!airActive&&at>=7550&&at<=8500)axis=airport(at)
+ if(airActive&&at<866)axis+=((151+axis)*Math.cos(Math.max(0,at-702)/151)-165-axis)*(1-blend(at,752,866))
+ gl.uniform4f(eyeLoc,1/layer.width,1/layer.height,axis,mirror?1:0)
   const next=(airActive?airSignals:inbound?northSignals:routeSignals()).find(([z])=>(z-at)*dir>0&&(z-at)*dir<110)
   if(next){
    const [p,aspect]=next
@@ -14450,7 +14828,19 @@ function* buildPage(index){
  const shortLoc=gl.getUniformLocation(program,'carCount')
  let meshKey='',prevCars=0,branchStart=null,prev=-1,prevService=-1,prevFlash=-1
  const orbitLoc=gl.getUniformLocation(program,'orbit')
+// Through trains reach the timetable boundary while the camera is still
+ // on the straight. Keep the main-line draw origin, scene cache and lights.
  return function(gallery){
+  if(gallery||!airActive||airRoute!==1||mapX()>702)return renderFrame(gallery)
+  const oldX=x,oldTraffic=traffic
+  try{
+   airActive=false
+   x+=mapAt(7320)
+   traffic=flightRun?.mainTraffic||[]
+   return renderFrame(gallery)
+  }finally{airActive=true;x=oldX;traffic=oldTraffic}
+ }
+ function renderFrame(gallery){
  const x=mapX()
  if(gl.isContextLost()){layer.hidden=true;return false}
  if(gallery){
@@ -14514,7 +14904,12 @@ function* buildPage(index){
  gl.uniform1f(focalLoc,F*r)
  const centerAxis=airActive?airCab:airport
  gl.uniform4f(flightLoc,airActive?2:flightRun?1:0,centerAxis(x),(centerAxis(x+.5)-centerAxis(x-.5)),airActive?airLift():0)
- gl.uniform4f(horizonLoc,...horizonAt(x))
+ const sky=horizonAt(x)
+ if(airActive&&x<1254){
+  const k=horizonAt(7320+Math.min(x,702)),w=1-blend(x,702,1254)
+  for(let j=0;j<3;j++)sky[j]+=(k[j]-sky[j])*w
+ }
+ gl.uniform4f(horizonLoc,...sky)
  // Stable optical centre. Follow the route gradient without distance-driven bob.
  gl.uniform1f(gradeLoc,inbound?northGrade(x):grade(x))
  gl.uniform4f(reverseLoc,inbound?1:0,inbound?northAxis(x):0,inbound?(northAxis(x+1)-northAxis(x-1))*.5:0,inbound?northRaw(x)+(onUraga()&&x>=52314?9.6:0):0)
@@ -15224,7 +15619,13 @@ function paint(){
 function paintScene(){
  if(render3D)try{if(render3D())return}catch(error){console.warn(error);render3D=null}
  view.style.zIndex='1'
- if(inbound||airActive)paintNorthFlat();else paintFlat()
+ if(airActive&&airRoute===1&&mapX()<=702){
+  const keep=x,others=traffic
+  try{
+   airActive=false;x+=mapAt(7320);traffic=flightRun?.mainTraffic||[]
+   if(inbound)paintNorthFlat();else paintFlat()
+  }finally{x=keep;traffic=others;airActive=true}
+ }else if(inbound||airActive)paintNorthFlat();else paintFlat()
  if(scenery===3){
  const w=view.parentElement.clientWidth,h=view.parentElement.clientHeight
  const shade=c.createRadialGradient(w*.5,h*.78,0,w*.5,h*.78,w*.65)
@@ -15277,7 +15678,7 @@ function paintScene(){
    }
    const idx=(airActive?airCenters:upCentres).findIndex(u=>Math.abs(u-t)<(service?83:56))
    if(idx>=0||t< -1188&&t> -1356){
-    const side=airActive?airSide(t):t< -1188||idx>=0&&northMarker(upCentres[idx]-train.cars*9)<0?1:-1
+    const side=airActive?airSide(t):platformHand(idx,true)
     band(1.59*side,6.86*side,1.38,'#bfbdb3');band(1.98*side,2.29*side,1.4,'#f4c334')
     band(1.59*side,6.86*side,5.1,'#626972')
     if(Math.floor(t)%12===0)rect(X+3.95*z*side,y-5.1*z,.14*z,3.75*z,'#898c8c')
@@ -15308,17 +15709,25 @@ function paintScene(){
    rect(X-2.32*z,y-3.37*z,.074*z,3.37*z,'#71767a')
    c.fillStyle=['#ff3928','#ffcd23','#2efc8a'][k];c.beginPath();c.arc(X-2.28*z,y-(3.65+.52*k)*z,.19*z,0,7);c.fill()
   }
-  const q=points[Math.floor(L-x)]
-  if(q){
-   const A=q.center+(airActive?airSide(mapAt(L))*1.68:northMarker(-L))*q.z
-   rect(A,q.y-1.6*q.z,.06*q.z,1.6*q.z,'#6d7271')
-   rect(A-.19*q.z,q.y-1.75*q.z,.38*q.z,.38*q.z,'#ff9122')
-   c.fillStyle='white';c.font='bold '+q.z*.29+'px sans-serif';c.textAlign='center';c.fillText(train.cars,A,q.y-1.45*q.z)
+  for(const post of markerPlan().posts){
+   const q=points[Math.floor(dir*(post.t-p))]
+   if(!q)continue
+   const axis=airActive?airAxis(post.t):northRaw(post.t)
+   flatBoard(q.center+dir*(post.a-axis)*q.z,q.y,q.z,post.plates)
   }
  }
 
 const flatSpeedFaces=new Map()
 const flatCabs=[];function paintFlat(){
+ function drawFlatBoards(i,z,H){
+  const list=markerPlan().cells.get(6*Math.floor(i/6))
+  if(!list)return
+  for(const post of list)if(post.t===i){
+   const axis=flightRun&&i>=7812&&i<8022?-14:southMarkerAxis(i)
+   const extra=i>=22254&&!service&&i<52314?-loopWidth(i):i>=2500&&i<2800?curveOffset(i):0
+   flatBoard(M+(post.a-axis+extra)*z,H+2.64*z,z,post.plates)
+  }
+ }
  function drawFlatSpeed(i,z){
   const site=speedSites.find(b=>b.postZ===i&&(!b.flag||b.flag===(service?13:1)))
   if(!site)return
@@ -15541,6 +15950,7 @@ const flatCabs=[];function paintFlat(){
   if(housing)poly('#22618e',M+1.645*z,H+.15*z,M+1.645*t,H+.15*t,M+1.645*t,H+.24*t,M+1.645*z,H+.24*z)
  }
  for(const [place,aspect] of routeSignals())if(place===i)dot(M-2.29*z,H-1.68*z,.21*z,aspect===2?"#33ff90":aspect?"#ffee42":"#f43639")
+ drawFlatBoards(i,z,H)
  if(x>=2892)c.restore()
  continue
  }
@@ -15602,16 +16012,17 @@ const flatCabs=[];function paintFlat(){
  dot(sx,cy,aspect===j?Math.max(1.4,.15*z):.15*z,aspect===j?['#ff3823','#ffbe24','#24ffac'][j]:'#0a1017')
  }}
  if(i>=13104&&i<22254&&allStops.slice(15).some(p=>i>=p-112&&i<p+5)||i>=-174&&i<36||i>=588&&i<703||i>=1236&&i<1436||onAomonoPlatform(i)||onSouthPlatform(i)){
- strip(-1.6,-6,-1.45,z,t,'#b09695');strip(-1.85,-2.16,-1.45,z,t,'#ffce60')
- strip(-1.55,-6,2.1,z,t,'#34344b')
- if(i%8==0){rect(M-3.18*z,H-2.1*z,.18*z,3.55*z,'#544c60')
- }
- sideBoard(i,-2.86,allStops.findIndex(p=>p>=i-48))
+ const index=allStops.findIndex(p=>p>=i-48),hand=platformHand(index,false)
+ strip(1.6*hand,6*hand,-1.45,z,t,'#b09695');strip(1.85*hand,2.16*hand,-1.45,z,t,'#ffce60')
+ strip(1.55*hand,6*hand,2.1,z,t,'#34344b')
+ if(i%8==0)rect(M+3.18*hand*z,H-2.1*z,.18*z,3.55*z,'#544c60')
+ sideBoard(i,2.86*hand,index)
  }
  if(i>=7812&&i<8028){
- strip(-12.4,-1.6,-1.45,z,t,'#b3afa1');strip(-2.15,-1.86,-1.43,z,t,'#ffcc32')
- strip(-16,3,3.9,z,t,'#63677a')
- if(i%12===0){rect(M-4*z,H-4*z,.4*z,5.5*z,'#babcc0');sideBoard(i,-3.09,10)}
+ const offset=flightRun?14:0
+ strip(offset-12.4,offset-1.6,-1.45,z,t,'#b3afa1');strip(flightRun?1.86:-2.15,flightRun?2.15:-1.86,-1.43,z,t,'#ffcc32')
+ strip(offset-16,offset+3,3.9,z,t,'#63677a')
+ if(i%12===0){rect(M+(offset-4)*z,H-4*z,.4*z,5.5*z,'#babcc0');sideBoard(i,offset-3.09,10)}
  }
  if(i>=10608&&i<11088&&i%12===0){
  for(let a of [-2.98,6.65])rect(M+(a-.15)*z,H-5.8*z,.3*z,6.2*z,'#90b6c3')
@@ -15646,14 +16057,7 @@ const flatCabs=[];function paintFlat(){
  sideBoard(i,3.24,4)
  }c.restore()}
  drawFlatSpeed(i,z)
- if(i>0&&stops.includes(i)){
- const markerStation=i+(train.cars===4?train.carLength:0)
- const sx=M+(markerStation===23400||markerStation===25600||markerStation===60800||markerStation===55500?-1.91:markerStation===16900||markerStation===20000||markerStation===11800||markerStation===5700?(service?1.825:-1.91):markerStation===2700?curveOffset(i)+(service?1.74:-1.91):1.825)*z,sy=H+(2.64-markerHeight)*z
- rect(sx-.029*z,sy,.058*z,1.53*z,'#95989c')
- for(let [size,col] of [[.46,'#22262a'],[.409,'#ff8618'],[.305,'#171922'],[.28,'#fff8e5']]){
- let r=size*z*(.21/.46);poly(col,sx,sy-r,sx+r,sy,sx,sy+r,sx-r,sy)}
- c.fillStyle='#15191b';c.font='bold '+.15*z+'px sans-serif';c.fillText(String(stops.includes(i)?(freight()?8:train.cars):6),sx-.042*z,sy+.052*z)
- }
+ drawFlatBoards(i,z,H)
  for(const t of traffic){
  if(x< -648)continue
  if(i<t.p||i>=t.p+t.cars*18||i>7380&&i<8530)continue

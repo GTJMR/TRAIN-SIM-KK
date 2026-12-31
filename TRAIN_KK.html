@@ -2215,7 +2215,7 @@ function connectKamata(){
  flightRun.second=true
  useLeg(working.second,0)
  x=stops[0]+(airRoute===2?-miss:miss);v=n=0;arrivalStamp=null;clockStamp=-1;departureHold=true;correctedFinal=false
- resetTraffic();freezeTimetable(scheduledBoarding);updateLeg();initDoors()
+ resetTraffic();freezeTimetable(scheduledBoarding,true);updateLeg();initDoors(true)
  const board=airNotice()
  // Retain the cab-change fade only on reversing services.
  board.hidden=airRoute!==2
@@ -3937,7 +3937,7 @@ const gateLag=.30,gateEnd=3.32+gateLag,gateReady=gateEnd+.15
 const upCloseLead=gateReady
 function updateDepartureBells(){
  if(!ac||muted||box.open)return
- const boarding=doorState==='boarding'&&doorTime<0
+ const boarding=doorState==='boarding'&&doorTime>=-boardingDelay&&doorTime<0
  if(boarding)departureBell('cab',boardingDelay+doorTime,.22)
  for(const t of traffic){
   if(t.park<0||t.hold<=upCloseLead||t.hold>upCloseLead+boardingDelay)continue
@@ -4347,7 +4347,7 @@ function lineLimit(pos,target=L){
  return limits[0][1]
 }
 
-const boardingDelay=4,openDwell=4.65
+const boardingDelay=4,extraBoarding=4,openDwell=4.65+extraBoarding
 let doorState='boarding',doorTime=0,doorAudio
 const doorLamp=document.getElementById('doorLamp')
 function doorPCM(a,sr){
@@ -4609,7 +4609,7 @@ function initDoors(keepGuide=false){
   stopDoorAudio();doorTime=0;doorState='closed';stationBoard.hidden=true;doorLamp.hidden=true;departureHold=true;return
  }
  if(!keepGuide||!openGuideModels.has(vehicle))stopDoorAudio()
- doorTime=-boardingDelay;stationBoard.hidden=false;doorState='boarding';showDoors()
+ doorTime=-boardingDelay-(keepGuide?0:extraBoarding);stationBoard.hidden=false;doorState='boarding';showDoors()
 }
 function handleDoors(dt){
  if(flightRun&&doorTime>=-.6)airNotice().hidden=true
@@ -5303,7 +5303,7 @@ function advanceTraffic(dt){
  t.p-=t.speed*dt
  if(call&&t.p-call.p<.012){
  t.p=call.p;t.speed=0;t.park=call.j;t.calls.shift()
- t.dwell=0;t.hold=12+Math.random()*10+(!t.type&&canPass(t.park)?13:0)
+ t.dwell=0;t.hold=12+extraBoarding+Math.random()*10+(!t.type&&canPass(t.park)?13:0)
  }
  }
 }
@@ -17924,12 +17924,12 @@ function makePlan(){
 }
 // Fixed dry-running timetable. Keep fractional door durations until display rounding.
 const timetable=new Map()
-function freezeTimetable(epoch=gameNow()){
+function freezeTimetable(epoch=gameNow(),through=false){
  if(freight()){lastTiming=null;timetable.clear();return}
  lastTiming=null
  timetable.clear()
  const waits=service?[]:planPasses()
- let planned=epoch
+ let planned=epoch+(through?0:extraBoarding)
  for(let j=startIndex;j<stops.length-1;j++){
   const origin=stops[j],end=stops[j+1]
   planned+=boardingDelay+closingSeconds(origin)
@@ -17938,7 +17938,7 @@ function freezeTimetable(epoch=gameNow()){
   }
   planned+=schedulesByStop[j]
   timetable.set(end,Math.round(planned))
-  planned+=waits.find(r=>r.stop===end)?.wait??openDwell
+  planned+=Math.max(openDwell,waits.find(r=>r.stop===end)?.wait??0)
  }
 }
 freezeTimetable()
